@@ -1,13 +1,13 @@
 //
-//  sexophoneUITests.swift
-//  sexophoneUITests
+//  UnchartedOSUITests.swift
+//  UnchartedOSUITests
 //
 //  Created by Kevish Sewliya on 04/08/26.
 //
 
 import XCTest
 
-final class sexophoneUITests: XCTestCase {
+final class UnchartedOSUITests: XCTestCase {
 
     override func setUpWithError() throws {
         // Put setup code here. This method is called before the invocation of each test method in the class.

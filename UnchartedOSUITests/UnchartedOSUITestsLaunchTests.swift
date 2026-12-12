@@ -1,13 +1,13 @@
 //
-//  sexophoneUITestsLaunchTests.swift
-//  sexophoneUITests
+//  UnchartedOSUITestsLaunchTests.swift
+//  UnchartedOSUITests
 //
 //  Created by Kevish Sewliya on 04/08/26.
 //
 
 import XCTest
 
-final class sexophoneUITestsLaunchTests: XCTestCase {
+final class UnchartedOSUITestsLaunchTests: XCTestCase {
 
     override class var runsForEachTargetApplicationUIConfiguration: Bool {
         true

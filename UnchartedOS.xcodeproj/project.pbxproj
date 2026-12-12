@@ -18,14 +18,14 @@
 			containerPortal = 0A6AB06430211C54009EDFD1 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 0A6AB06B30211C55009EDFD1;
-			remoteInfo = sexophone;
+			remoteInfo = UnchartedOS;
 		};
 		0A6AB08630211C56009EDFD1 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 0A6AB06430211C54009EDFD1 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 0A6AB06B30211C55009EDFD1;
-			remoteInfo = sexophone;
+			remoteInfo = UnchartedOS;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -44,25 +44,25 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		0A6AB06C30211C55009EDFD1 /* sexophone.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = sexophone.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		0A6AB07B30211C56009EDFD1 /* sexophoneTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = sexophoneTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		0A6AB08530211C56009EDFD1 /* sexophoneUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = sexophoneUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		0A6AB06C30211C55009EDFD1 /* UnchartedOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = UnchartedOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		0A6AB07B30211C56009EDFD1 /* UnchartedOSTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = UnchartedOSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		0A6AB08530211C56009EDFD1 /* UnchartedOSUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = UnchartedOSUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		0A6AB06E30211C55009EDFD1 /* sexophone */ = {
+		0A6AB06E30211C55009EDFD1 /* UnchartedOS */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = sexophone;
+			path = UnchartedOS;
 			sourceTree = "<group>";
 		};
-		0A6AB07E30211C56009EDFD1 /* sexophoneTests */ = {
+		0A6AB07E30211C56009EDFD1 /* UnchartedOSTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = sexophoneTests;
+			path = UnchartedOSTests;
 			sourceTree = "<group>";
 		};
-		0A6AB08830211C56009EDFD1 /* sexophoneUITests */ = {
+		0A6AB08830211C56009EDFD1 /* UnchartedOSUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = sexophoneUITests;
+			path = UnchartedOSUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -97,9 +97,9 @@
 		0A6AB06330211C54009EDFD1 = {
 			isa = PBXGroup;
 			children = (
-				0A6AB06E30211C55009EDFD1 /* sexophone */,
-				0A6AB07E30211C56009EDFD1 /* sexophoneTests */,
-				0A6AB08830211C56009EDFD1 /* sexophoneUITests */,
+				0A6AB06E30211C55009EDFD1 /* UnchartedOS */,
+				0A6AB07E30211C56009EDFD1 /* UnchartedOSTests */,
+				0A6AB08830211C56009EDFD1 /* UnchartedOSUITests */,
 				0A6AB06D30211C55009EDFD1 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -107,9 +107,9 @@
 		0A6AB06D30211C55009EDFD1 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				0A6AB06C30211C55009EDFD1 /* sexophone.app */,
-				0A6AB07B30211C56009EDFD1 /* sexophoneTests.xctest */,
-				0A6AB08530211C56009EDFD1 /* sexophoneUITests.xctest */,
+				0A6AB06C30211C55009EDFD1 /* UnchartedOS.app */,
+				0A6AB07B30211C56009EDFD1 /* UnchartedOSTests.xctest */,
+				0A6AB08530211C56009EDFD1 /* UnchartedOSUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -117,9 +117,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		0A6AB06B30211C55009EDFD1 /* sexophone */ = {
+		0A6AB06B30211C55009EDFD1 /* UnchartedOS */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 0A6AB08F30211C56009EDFD1 /* Build configuration list for PBXNativeTarget "sexophone" */;
+			buildConfigurationList = 0A6AB08F30211C56009EDFD1 /* Build configuration list for PBXNativeTarget "UnchartedOS" */;
 			buildPhases = (
 				0A6AB06830211C55009EDFD1 /* Sources */,
 				0A6AB06930211C55009EDFD1 /* Frameworks */,
@@ -131,20 +131,20 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				0A6AB06E30211C55009EDFD1 /* sexophone */,
+				0A6AB06E30211C55009EDFD1 /* UnchartedOS */,
 			);
-			name = sexophone;
+			name = UnchartedOS;
 			packageProductDependencies = (
 				AA000001000000000000AA02 /* SkyLightWindow */,
 				AA000002000000000000BB02 /* MediaRemoteAdapter */,
 			);
-			productName = sexophone;
-			productReference = 0A6AB06C30211C55009EDFD1 /* sexophone.app */;
+			productName = UnchartedOS;
+			productReference = 0A6AB06C30211C55009EDFD1 /* UnchartedOS.app */;
 			productType = "com.apple.product-type.application";
 		};
-		0A6AB07A30211C56009EDFD1 /* sexophoneTests */ = {
+		0A6AB07A30211C56009EDFD1 /* UnchartedOSTests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 0A6AB09230211C56009EDFD1 /* Build configuration list for PBXNativeTarget "sexophoneTests" */;
+			buildConfigurationList = 0A6AB09230211C56009EDFD1 /* Build configuration list for PBXNativeTarget "UnchartedOSTests" */;
 			buildPhases = (
 				0A6AB07730211C56009EDFD1 /* Sources */,
 				0A6AB07830211C56009EDFD1 /* Frameworks */,
@@ -156,18 +156,18 @@
 				0A6AB07D30211C56009EDFD1 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				0A6AB07E30211C56009EDFD1 /* sexophoneTests */,
+				0A6AB07E30211C56009EDFD1 /* UnchartedOSTests */,
 			);
-			name = sexophoneTests;
+			name = UnchartedOSTests;
 			packageProductDependencies = (
 			);
-			productName = sexophoneTests;
-			productReference = 0A6AB07B30211C56009EDFD1 /* sexophoneTests.xctest */;
+			productName = UnchartedOSTests;
+			productReference = 0A6AB07B30211C56009EDFD1 /* UnchartedOSTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
-		0A6AB08430211C56009EDFD1 /* sexophoneUITests */ = {
+		0A6AB08430211C56009EDFD1 /* UnchartedOSUITests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 0A6AB09530211C56009EDFD1 /* Build configuration list for PBXNativeTarget "sexophoneUITests" */;
+			buildConfigurationList = 0A6AB09530211C56009EDFD1 /* Build configuration list for PBXNativeTarget "UnchartedOSUITests" */;
 			buildPhases = (
 				0A6AB08130211C56009EDFD1 /* Sources */,
 				0A6AB08230211C56009EDFD1 /* Frameworks */,
@@ -179,13 +179,13 @@
 				0A6AB08730211C56009EDFD1 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				0A6AB08830211C56009EDFD1 /* sexophoneUITests */,
+				0A6AB08830211C56009EDFD1 /* UnchartedOSUITests */,
 			);
-			name = sexophoneUITests;
+			name = UnchartedOSUITests;
 			packageProductDependencies = (
 			);
-			productName = sexophoneUITests;
-			productReference = 0A6AB08530211C56009EDFD1 /* sexophoneUITests.xctest */;
+			productName = UnchartedOSUITests;
+			productReference = 0A6AB08530211C56009EDFD1 /* UnchartedOSUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
@@ -211,7 +211,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 0A6AB06730211C54009EDFD1 /* Build configuration list for PBXProject "sexophone" */;
+			buildConfigurationList = 0A6AB06730211C54009EDFD1 /* Build configuration list for PBXProject "UnchartedOS" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -229,9 +229,9 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				0A6AB06B30211C55009EDFD1 /* sexophone */,
-				0A6AB07A30211C56009EDFD1 /* sexophoneTests */,
-				0A6AB08430211C56009EDFD1 /* sexophoneUITests */,
+				0A6AB06B30211C55009EDFD1 /* UnchartedOS */,
+				0A6AB07A30211C56009EDFD1 /* UnchartedOSTests */,
+				0A6AB08430211C56009EDFD1 /* UnchartedOSUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -287,12 +287,12 @@
 /* Begin PBXTargetDependency section */
 		0A6AB07D30211C56009EDFD1 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 0A6AB06B30211C55009EDFD1 /* sexophone */;
+			target = 0A6AB06B30211C55009EDFD1 /* UnchartedOS */;
 			targetProxy = 0A6AB07C30211C56009EDFD1 /* PBXContainerItemProxy */;
 		};
 		0A6AB08730211C56009EDFD1 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 0A6AB06B30211C55009EDFD1 /* sexophone */;
+			target = 0A6AB06B30211C55009EDFD1 /* UnchartedOS */;
 			targetProxy = 0A6AB08630211C56009EDFD1 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -519,7 +519,7 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2,7";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/sexophone.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/sexophone";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/UnchartedOS.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/UnchartedOS";
 				XROS_DEPLOYMENT_TARGET = 26.5;
 			};
 			name = Debug;
@@ -545,7 +545,7 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2,7";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/sexophone.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/sexophone";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/UnchartedOS.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/UnchartedOS";
 				XROS_DEPLOYMENT_TARGET = 26.5;
 			};
 			name = Release;
@@ -570,7 +570,7 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2,7";
-				TEST_TARGET_NAME = sexophone;
+				TEST_TARGET_NAME = UnchartedOS;
 				XROS_DEPLOYMENT_TARGET = 26.5;
 			};
 			name = Debug;
@@ -595,7 +595,7 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2,7";
-				TEST_TARGET_NAME = sexophone;
+				TEST_TARGET_NAME = UnchartedOS;
 				XROS_DEPLOYMENT_TARGET = 26.5;
 			};
 			name = Release;
@@ -603,7 +603,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		0A6AB06730211C54009EDFD1 /* Build configuration list for PBXProject "sexophone" */ = {
+		0A6AB06730211C54009EDFD1 /* Build configuration list for PBXProject "UnchartedOS" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				0A6AB08D30211C56009EDFD1 /* Debug */,
@@ -612,7 +612,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		0A6AB08F30211C56009EDFD1 /* Build configuration list for PBXNativeTarget "sexophone" */ = {
+		0A6AB08F30211C56009EDFD1 /* Build configuration list for PBXNativeTarget "UnchartedOS" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				0A6AB09030211C56009EDFD1 /* Debug */,
@@ -621,7 +621,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		0A6AB09230211C56009EDFD1 /* Build configuration list for PBXNativeTarget "sexophoneTests" */ = {
+		0A6AB09230211C56009EDFD1 /* Build configuration list for PBXNativeTarget "UnchartedOSTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				0A6AB09330211C56009EDFD1 /* Debug */,
@@ -630,7 +630,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		0A6AB09530211C56009EDFD1 /* Build configuration list for PBXNativeTarget "sexophoneUITests" */ = {
+		0A6AB09530211C56009EDFD1 /* Build configuration list for PBXNativeTarget "UnchartedOSUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				0A6AB09630211C56009EDFD1 /* Debug */,
