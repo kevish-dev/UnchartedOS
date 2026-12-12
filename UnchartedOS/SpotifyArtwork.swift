@@ -1,61 +1,92 @@
 import Foundation
 import ImageIO
 
-/// Resolves the Spotify desktop track and downloads the largest available cover.
+/// Resolves the current Spotify track and downloads its 640 × 640 album cover.
 nonisolated enum SpotifyArtwork {
+    enum Source: Sendable {
+        case desktop, chromeApp
+
+        init?(bundleIdentifier: String?, applicationName: String?) {
+            if bundleIdentifier == "com.spotify.client" {
+                self = .desktop
+            } else if bundleIdentifier?.hasPrefix("com.google.Chrome.app.") == true, applicationName == "Spotify" {
+                self = .chromeApp
+            } else {
+                return nil
+            }
+        }
+    }
+
     struct Track: Sendable {
         let title: String
+        let artist: String?
         let album: String?
     }
 
-    private struct Embed: Decodable {
-        let thumbnail_url: URL?
+    private struct BrowserMetadata: Decodable {
+        let title: String
+        let artist: String
+        let album: String
+        let artwork: [URL]
     }
 
-    static func load(for expected: Track) async -> Data? {
+    static func load(for expected: Track, source: Source) async -> Data? {
+        let url = await Task.detached {
+            switch source {
+            case .desktop: desktopArtwork(for: expected)
+            case .chromeApp: chromeArtwork(for: expected)
+            }
+        }.value
+        guard let url, !Task.isCancelled else { return nil }
+        return await fetchCover(from: url)
+    }
+
+    private static func desktopArtwork(for expected: Track) -> URL? {
         let script = """
         with timeout of 5 seconds
             if application id "com.spotify.client" is not running then return {}
             tell application id "com.spotify.client"
                 set song to current track
                 set separator to ASCII character 31
-                return (name of song as text) & separator & (album of song as text) & separator & (id of song as text) & separator & (artwork url of song as text)
+                return (name of song as text) & separator & (album of song as text) & separator & (artwork url of song as text)
             end tell
         end timeout
         """
-        guard let output = await Task.detached(operation: { run(script) }).value, !Task.isCancelled,
-              output.count == 4, output[0].caseInsensitiveCompare(expected.title) == .orderedSame,
-              expected.album.map({ $0.isEmpty || output[1].caseInsensitiveCompare($0) == .orderedSame }) ?? true else {
-            return nil
-        }
-
-        var directCover: Data?
-        if let url = URL(string: output[3]) {
-            directCover = await fetchCover(from: url)
-            if let directCover, pixelSize(of: directCover) >= 640 { return directCover }
-        }
-
-        return await largerCover(directCover, fetchEmbedCover(trackURI: output[2]))
+        guard let output = run(script)?.components(separatedBy: "\u{1F}"),
+              output.count == 3, output[0].caseInsensitiveCompare(expected.title) == .orderedSame,
+              matches(expected.album, output[1]) else { return nil }
+        return URL(string: output[2])
     }
 
-    private static func fetchEmbedCover(trackURI: String) async -> Data? {
+    private static func chromeArtwork(for expected: Track) -> URL? {
+        let script = """
+        with timeout of 5 seconds
+            if application id "com.google.Chrome" is not running then return ""
+            set output to ""
+            tell application id "com.google.Chrome"
+                repeat with browserWindow in windows
+                    repeat with browserTab in tabs of browserWindow
+                        if URL of browserTab starts with "https://open.spotify.com/" then
+                            set entry to execute browserTab javascript "JSON.stringify(navigator.mediaSession.metadata && {title:navigator.mediaSession.metadata.title,artist:navigator.mediaSession.metadata.artist,album:navigator.mediaSession.metadata.album,artwork:navigator.mediaSession.metadata.artwork.map(image=>image.src)})"
+                            set output to output & entry & linefeed
+                        end if
+                    end repeat
+                end repeat
+            end tell
+            return output
+        end timeout
+        """
+        guard let output = run(script) else { return nil }
+        return output.split(whereSeparator: \.isNewline).lazy.compactMap { line in
+            guard let metadata = try? JSONDecoder().decode(BrowserMetadata.self, from: Data(line.utf8)),
+                  metadata.title.caseInsensitiveCompare(expected.title) == .orderedSame,
+                  matches(expected.artist, metadata.artist), matches(expected.album, metadata.album) else { return nil }
+            return metadata.artwork.first { $0.lastPathComponent.hasPrefix("ab67616d0000") }
+        }.first
+    }
 
-        let prefix = "spotify:track:"
-        guard trackURI.hasPrefix(prefix) else { return nil }
-        let id = trackURI.dropFirst(prefix.count)
-        guard id.utf8.count == 22, id.utf8.allSatisfy({
-            (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0)
-        }) else { return nil }
-
-        var endpoint = URLComponents()
-        endpoint.scheme = "https"
-        endpoint.host = "open.spotify.com"
-        endpoint.path = "/oembed"
-        endpoint.queryItems = [URLQueryItem(name: "url", value: "https://open.spotify.com/track/\(id)")]
-        guard let url = endpoint.url, let data = await download(url),
-              let embed = try? JSONDecoder().decode(Embed.self, from: data),
-              let coverURL = embed.thumbnail_url else { return nil }
-        return await fetchCover(from: coverURL)
+    private static func matches(_ expected: String?, _ actual: String) -> Bool {
+        expected.map { $0.isEmpty || actual.caseInsensitiveCompare($0) == .orderedSame } ?? true
     }
 
     static func fetchCover(from url: URL) async -> Data? {
@@ -64,43 +95,16 @@ nonisolated enum SpotifyArtwork {
               url.path.hasPrefix("/image/") else { return nil }
 
         let imageID = url.lastPathComponent
-        var candidates = [url]
-        // Spotify's standard album-cover sizes share the same image suffix.
-        if imageID.hasPrefix("ab67616d0000"), imageID.count == 40, imageID.utf8.allSatisfy({
-            (48...57).contains($0) || (97...102).contains($0)
-        }) {
-            let base = url.deletingLastPathComponent()
-            let suffix = imageID.suffix(24)
-            candidates = ["82c1", "b273"].map {
-                base.appendingPathComponent("ab67616d0000\($0)\(suffix)")
-            }.filter { $0 != url } + [url]
-        }
-
-        return await withTaskGroup(of: Data?.self) { group in
-            for candidate in candidates {
-                group.addTask { await download(candidate) }
-            }
-            var best: Data?
-            for await data in group {
-                best = largerCover(best, data)
-            }
-            return best
-        }
-    }
-
-    private static func largerCover(_ first: Data?, _ second: Data?) -> Data? {
-        let firstSize = first.map(pixelSize) ?? 0
-        let secondSize = second.map(pixelSize) ?? 0
-        if secondSize > firstSize { return second }
-        return firstSize > 0 ? first : nil
-    }
-
-    private static func pixelSize(of data: Data) -> Int {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+        // Spotify's b273 album cover variant uses the same 24-character artwork suffix.
+        guard imageID.hasPrefix("ab67616d0000"), imageID.utf8.count == 40,
+              imageID.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+              let coverURL = URL(string: "https://i.scdn.co/image/ab67616d0000b273\(imageID.suffix(24))"),
+              let data = await download(coverURL),
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = properties[kCGImagePropertyPixelWidth] as? Int,
-              let height = properties[kCGImagePropertyPixelHeight] as? Int else { return 0 }
-        return min(width, height)
+              properties[kCGImagePropertyPixelWidth] as? Int == 640,
+              properties[kCGImagePropertyPixelHeight] as? Int == 640 else { return nil }
+        return data
     }
 
     private static func download(_ url: URL) async -> Data? {
@@ -111,7 +115,7 @@ nonisolated enum SpotifyArtwork {
         return data
     }
 
-    private static func run(_ script: String) -> [String]? {
+    private static func run(_ script: String) -> String? {
         let output = Pipe()
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
@@ -122,6 +126,6 @@ nonisolated enum SpotifyArtwork {
         let bytes = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         guard process.terminationStatus == 0, let value = String(data: bytes, encoding: .utf8) else { return nil }
-        return value.trimmingCharacters(in: .newlines).components(separatedBy: "\u{1F}")
+        return value.trimmingCharacters(in: .newlines)
     }
 }

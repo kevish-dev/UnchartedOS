@@ -14,7 +14,14 @@ final class PlaybackManager: ObservableObject {
     private var artworkLookup: Task<Void, Never>?
     private var pendingTrackClear: Task<Void, Never>?
     var upgradesSpotifyArtwork = false {
-        didSet { refreshSpotifyArtwork() }
+        didSet {
+            guard oldValue != upgradesSpotifyArtwork, spotifySource(for: track) != nil else { return }
+            if !upgradesSpotifyArtwork {
+                coverPixelSize = 0
+                coverArtwork = nil
+            }
+            refreshSpotifyArtwork()
+        }
     }
 
     var isPlaying: Bool { track?.isPlaying == true }
@@ -62,10 +69,12 @@ final class PlaybackManager: ObservableObject {
         let changedTrack = payload?.uniqueIdentifier != track?.uniqueIdentifier
             || payload?.bundleIdentifier != track?.bundleIdentifier
         if changedTrack {
-            coverArtwork = nil
             coverPixelSize = 0
+            coverArtwork = nil
         }
-        if let artwork = payload?.artwork { keepLargerCover(artwork) }
+        if spotifySource(for: payload) == nil, let artwork = payload?.artwork {
+            keepLargerCover(artwork)
+        }
         let now = ProcessInfo.processInfo.systemUptime
         let previousPosition = changedTrack ? 0 : position(at: now)
         if let reported = payload?.elapsedTimeMicros, reported.isFinite {
@@ -92,15 +101,19 @@ final class PlaybackManager: ObservableObject {
     private func refreshSpotifyArtwork() {
         artworkLookup?.cancel()
         artworkLookup = nil
-        guard upgradesSpotifyArtwork, track?.bundleIdentifier == "com.spotify.client",
+        guard upgradesSpotifyArtwork, let source = spotifySource(for: track),
               let title = track?.title else { return }
-        let expected = SpotifyArtwork.Track(title: title, album: track?.album)
+        let expected = SpotifyArtwork.Track(title: title, artist: track?.artist, album: track?.album)
 
         artworkLookup = Task { [weak self] in
-            guard let data = await SpotifyArtwork.load(for: expected), !Task.isCancelled,
+            guard let data = await SpotifyArtwork.load(for: expected, source: source), !Task.isCancelled,
                   let image = NSImage(data: data) else { return }
             self?.keepLargerCover(image)
         }
+    }
+
+    private func spotifySource(for payload: TrackInfo.Payload?) -> SpotifyArtwork.Source? {
+        SpotifyArtwork.Source(bundleIdentifier: payload?.bundleIdentifier, applicationName: payload?.applicationName)
     }
 
     func position(at uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) -> TimeInterval {

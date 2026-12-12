@@ -22,7 +22,7 @@ UnchartedOS is a macOS menu bar app that puts your current music on the lock scr
 - **Expanded artwork** with a full-screen animated backdrop made from the current album cover. Click the cover again to return to the compact player.
 - **Synced lyrics** in the expanded player. The lyrics button moves the player to the left and opens lyrics on the right. Timing follows individual words when the source provides word timestamps and follows whole lines otherwise. The app remembers whether lyrics were open. [Lyrics powered by LRCLIB](https://lrclib.net/)
 - **Multiple displays** with independent layouts for the laptop and external monitors. Choose the main display, all connected displays, or specific displays. Selections are remembered when monitors reconnect.
-- **Appearance and playback settings** with previews for 20 glass variants and four lyrics effects. You can also adjust lyrics timing, keep the display awake while the player is visible, and enable higher-resolution Spotify covers.
+- **Appearance and playback settings** with previews for 20 glass variants and four lyrics effects. You can also adjust lyrics timing, keep the display awake while the player is visible, and enable 640 × 640 Spotify covers.
 
 ## Build and run
 
@@ -41,7 +41,7 @@ open UnchartedOS.xcodeproj
 
 Open **Settings** from the UnchartedOS menu bar icon. Turn on **Launch at login** to start UnchartedOS automatically when you sign in. To choose a single external monitor or a combination of displays, select **Show player on → Selected displays → Choose displays…** and check the screens you want.
 
-If lyrics feel late, set **Lyrics timing** to an earlier value. High-resolution Spotify artwork uses macOS Automation permission to identify the current track in the Spotify desktop app. You can turn it off in Settings.
+If lyrics feel late, set **Lyrics timing** to an earlier value. Spotify cover artwork uses macOS Automation to identify the current track in the Spotify desktop app or Spotify’s Chrome app. For the Chrome app, enable **View → Developer → Allow JavaScript from Apple Events** in Chrome. UnchartedOS requests the 640 × 640 Spotify cover.
 
 ## Tests
 

@@ -78,8 +78,8 @@ private struct PlayerSettings: View {
                      ? "Lyrics timing: On time"
                      : "Lyrics timing: \(abs(timingLead)) ms \(timingLead > 0 ? "earlier" : "later")")
             }
-            Toggle("High-resolution Spotify artwork", isOn: $player.upgradesSpotifyArtwork)
-            Text("Allow Spotify access in Automation to load the highest available cover resolution.")
+            Toggle("Spotify cover artwork", isOn: $player.upgradesSpotifyArtwork)
+            Text("Loads 640 × 640 covers with Automation access to Spotify or Chrome.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
