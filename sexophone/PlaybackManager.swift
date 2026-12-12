@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 import MediaRemoteAdapter
@@ -5,6 +6,8 @@ import MediaRemoteAdapter
 @MainActor
 final class PlaybackManager: ObservableObject {
     @Published private(set) var track: TrackInfo.Payload?
+    @Published private(set) var coverArtwork: NSImage?
+    private(set) var coverPixelSize = 0
     @Published private var elapsed: TimeInterval = 0
     private var updatedAt = Date()
     private let controller = MediaController()
@@ -25,6 +28,17 @@ final class PlaybackManager: ObservableObject {
     func stop() { controller.stopListening() }
 
     func update(_ payload: TrackInfo.Payload?) {
+        if payload?.uniqueIdentifier != track?.uniqueIdentifier || payload?.bundleIdentifier != track?.bundleIdentifier {
+            coverArtwork = nil
+            coverPixelSize = 0
+        }
+        if let artwork = payload?.artwork {
+            let pixels = artwork.representations.map { min($0.pixelsWide, $0.pixelsHigh) }.max() ?? 0
+            if coverArtwork == nil || pixels > coverPixelSize {
+                coverArtwork = artwork
+                coverPixelSize = pixels
+            }
+        }
         elapsed = payload?.currentElapsedTime ?? (payload?.elapsedTimeMicros ?? 0) / 1_000_000
         updatedAt = Date()
         track = payload
