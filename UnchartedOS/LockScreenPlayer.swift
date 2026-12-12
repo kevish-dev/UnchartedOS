@@ -1,26 +1,30 @@
 import MediaRemoteAdapter
 import SwiftUI
 
-/// The strip stays at the same screen position when the artwork opens above it.
+/// Keeps the mini player above the lock screen’s sign-in area.
 struct PlayerLayout: Equatable {
     let width: CGFloat
     let screenWidth: CGFloat
     var lyricsColumnWidth: CGFloat { min(620, max(0, screenWidth - Self.lyricsGap - 64) / 2) }
-    var lyricsPlayerWidth: CGFloat { min(320, width, lyricsColumnWidth) }
+    var lyricsPlayerWidth: CGFloat { min(420, lyricsColumnWidth) }
     static let lyricsGap: CGFloat = 40
-    var compactWidth: CGFloat { max(0, min(420, screenWidth - 32)) }
+    var compactWidth: CGFloat { max(0, min(336, screenWidth - 32)) }
     let artworkSize: CGFloat
     static let artworkGap: CGFloat = 20
     let bottom: CGFloat
+    let compactBottom: CGFloat
     static let stripHeight: CGFloat = 108
-    static let compactHeight: CGFloat = 180
-    static let compactCoverSize: CGFloat = 60
+    static let lyricsStripHeight: CGFloat = 126
+    static let compactHeight: CGFloat = 150
+    static let compactCoverSize: CGFloat = 50
     static let compactCoverInset: CGFloat = 16
 
     init(screen: CGRect) {
         screenWidth = screen.width
         width = max(0, min(356, screen.width - 32))
         bottom = screen.minY + min(160, screen.height * 0.17)
+        let signInClearance = min(280, max(224, screen.height * 0.26), screen.height * 0.39)
+        compactBottom = screen.minY + signInClearance
         let available = screen.minY + screen.height * 0.73 - bottom - Self.stripHeight
         artworkSize = max(0, min(screen.width * 0.72, screen.height * 0.47, available - Self.artworkGap))
     }
@@ -29,9 +33,10 @@ struct PlayerLayout: Equatable {
         let artworkWidth = max(width, artworkSize + 36)
         let lyricsPanelWidth = lyricsColumnWidth * 2 + Self.lyricsGap + 24
         let panelWidth = expanded ? max(artworkWidth, lyrics ? lyricsPanelWidth : 0) : compactWidth
-        let height = expanded ? Self.stripHeight + artworkSize + Self.artworkGap + 8 : Self.compactHeight
-        return CGRect(x: screen.midX - panelWidth / 2, y: bottom, width: panelWidth,
-                      height: height).integral
+        let expandedHeight = max(Self.stripHeight + artworkSize + Self.artworkGap + 8,
+                                 compactBottom - bottom + Self.compactHeight)
+        return CGRect(x: screen.midX - panelWidth / 2, y: expanded ? bottom : compactBottom,
+                      width: panelWidth, height: expanded ? expandedHeight : Self.compactHeight).integral
     }
 }
 
@@ -87,11 +92,11 @@ struct LockScreenPlayer: View {
     }
 
     private var controls: some View {
-        VStack(spacing: expanded ? 5 : 12) {
+        VStack(spacing: showsLyrics ? 8 : (expanded ? 5 : 8)) {
             ZStack(alignment: .leading) {
                 VStack(alignment: .leading, spacing: expanded ? 3 : 2) {
                     Text(manager.track?.title ?? "Unknown Track")
-                        .font(.system(size: expanded ? 15 : 12, weight: .semibold))
+                        .font(.system(size: showsLyrics ? 17 : (expanded ? 15 : 12), weight: .semibold))
                     Text(manager.track?.artist ?? manager.track?.album ?? "")
                         .font(expanded ? .subheadline : .system(size: 11))
                         .foregroundStyle(.secondary)
@@ -125,11 +130,11 @@ struct LockScreenPlayer: View {
                 .disabled(manager.duration <= 0)
                 .accessibilityHidden(manager.duration <= 0)
 
-            HStack(spacing: expanded ? 12 : 20) {
+            HStack(spacing: showsLyrics ? 17 : (expanded ? 12 : 14)) {
                 Button(action: manager.previousTrack) {
                     Image(systemName: "backward.fill")
-                        .font(.system(size: expanded ? 15 : 18, weight: .semibold))
-                        .frame(width: expanded ? 32 : 42, height: expanded ? 30 : 42)
+                        .font(.system(size: expanded && !showsLyrics ? 15 : 18, weight: .semibold))
+                        .frame(width: expanded ? 32 : 36, height: expanded && !showsLyrics ? 30 : 36)
                         .contentShape(Circle())
                 }
                 .buttonStyle(TransportFeedback(enabled: !expanded, direction: -1))
@@ -138,26 +143,17 @@ struct LockScreenPlayer: View {
                 Button(action: manager.togglePlayPause) {
                     Image(systemName: manager.isPlaying ? "pause.fill" : "play.fill")
                         .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-                        .font(.system(size: expanded ? 18 : 26, weight: .semibold))
-                        .frame(width: expanded ? 36 : 48, height: expanded ? 30 : 48)
-                        .background {
-                            if !expanded {
-                                LiquidGlassBackground(variant: glassVariant, cornerRadius: 24) {
-                                    Color.clear
-                                }
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
-                            }
-                        }
-                        .contentShape(Capsule())
+                        .font(.system(size: expanded && !showsLyrics ? 18 : 22, weight: .semibold))
+                        .frame(width: 36, height: expanded && !showsLyrics ? 30 : 36)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(TransportFeedback(enabled: !expanded, direction: 0))
                 .accessibilityLabel(manager.isPlaying ? "Pause" : "Play")
 
                 Button(action: manager.nextTrack) {
                     Image(systemName: "forward.fill")
-                        .font(.system(size: expanded ? 15 : 18, weight: .semibold))
-                        .frame(width: expanded ? 32 : 42, height: expanded ? 30 : 42)
+                        .font(.system(size: expanded && !showsLyrics ? 15 : 18, weight: .semibold))
+                        .frame(width: expanded ? 32 : 36, height: expanded && !showsLyrics ? 30 : 36)
                         .contentShape(Circle())
                 }
                 .buttonStyle(TransportFeedback(enabled: !expanded, direction: 1))
@@ -169,7 +165,7 @@ struct LockScreenPlayer: View {
         .padding(.horizontal, expanded ? 16 : PlayerLayout.compactCoverInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
-            LiquidGlassBackground(variant: glassVariant, cornerRadius: expanded ? 27 : 28) {
+            LiquidGlassBackground(variant: glassVariant, cornerRadius: expanded ? 27 : 24) {
                 Color.clear
             }
             .allowsHitTesting(false)
@@ -271,18 +267,26 @@ private struct ArtworkTransitionLayout: Layout {
         let playerCenterX = bounds.midX - columnOffset * lyricsProgress
         let expandedWidth = player.width + (player.lyricsPlayerWidth - player.width) * lyricsProgress
         let cardWidth = interpolate(player.compactWidth, expandedWidth)
-        let cardHeight = interpolate(PlayerLayout.compactHeight, PlayerLayout.stripHeight)
-        subviews[0].place(at: CGPoint(x: playerCenterX, y: bounds.maxY), anchor: .bottom,
+        let extraHeight = PlayerLayout.lyricsStripHeight - PlayerLayout.stripHeight
+        let expandedHeight = PlayerLayout.stripHeight + extraHeight * lyricsProgress
+        let cardHeight = interpolate(PlayerLayout.compactHeight, expandedHeight)
+        // An expanded window has room for both vertical positions. Interpolate there
+        // so changing the AppKit window frame does not move the compact card.
+        let compactInset = min(player.compactBottom - player.bottom,
+                               max(0, bounds.height - PlayerLayout.compactHeight))
+        let cardBottom = bounds.maxY - interpolate(compactInset, 0)
+        subviews[0].place(at: CGPoint(x: playerCenterX, y: cardBottom), anchor: .bottom,
                           proposal: ProposedViewSize(width: cardWidth, height: cardHeight))
 
-        let sideCoverSize = min(player.lyricsPlayerWidth, expandedCoverSize)
+        let maxSideCover = max(0, min(player.lyricsPlayerWidth, player.artworkSize - extraHeight))
+        let sideCoverSize = min(maxSideCover, max(expandedCoverSize, maxSideCover * 0.93))
         let coverSize = interpolate(PlayerLayout.compactCoverSize, expandedCoverSize + (sideCoverSize - expandedCoverSize) * lyricsProgress)
         let compactCoverCenter = -player.compactWidth / 2
             + PlayerLayout.compactCoverInset + PlayerLayout.compactCoverSize / 2
         let coverCenterX = playerCenterX + interpolate(compactCoverCenter, 0)
         let coverBottomInset = interpolate(PlayerLayout.compactHeight - PlayerLayout.compactCoverInset - PlayerLayout.compactCoverSize,
-                                           PlayerLayout.stripHeight + PlayerLayout.artworkGap)
-        subviews[1].place(at: CGPoint(x: coverCenterX, y: bounds.maxY - coverBottomInset), anchor: .bottom,
+                                           expandedHeight + PlayerLayout.artworkGap)
+        subviews[1].place(at: CGPoint(x: coverCenterX, y: cardBottom - coverBottomInset), anchor: .bottom,
                           proposal: ProposedViewSize(width: coverSize, height: coverSize))
 
         let lyricsCenter = bounds.midX + columnOffset

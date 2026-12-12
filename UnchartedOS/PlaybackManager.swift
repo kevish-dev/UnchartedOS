@@ -66,8 +66,17 @@ final class PlaybackManager: ObservableObject {
             coverPixelSize = 0
         }
         if let artwork = payload?.artwork { keepLargerCover(artwork) }
-        elapsed = payload?.currentElapsedTime ?? (payload?.elapsedTimeMicros ?? 0) / 1_000_000
-        updatedAt = ProcessInfo.processInfo.systemUptime
+        let now = ProcessInfo.processInfo.systemUptime
+        let previousPosition = changedTrack ? 0 : position(at: now)
+        if let reported = payload?.elapsedTimeMicros, reported.isFinite {
+            let timestamp = payload?.timestampEpochMicros.flatMap { $0.isFinite && $0 > 0 ? $0 / 1_000_000 : nil }
+            let sampleAge = timestamp.map { max(0, Date().timeIntervalSince1970 - $0) } ?? 0
+            let advance = payload?.isPlaying == true ? sampleAge * (payload?.playbackRate ?? 1) : 0
+            elapsed = max(0, reported / 1_000_000 + advance)
+        } else {
+            elapsed = previousPosition
+        }
+        updatedAt = now
         track = payload
         if changedTrack { refreshSpotifyArtwork() }
     }

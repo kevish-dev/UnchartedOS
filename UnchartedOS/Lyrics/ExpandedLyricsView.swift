@@ -25,7 +25,7 @@ struct ExpandedLyricsView: View {
 
     @State private var loaded: (query: TrackQuery, lines: [LyricLine])?
     @AppStorage(LyricsEffect.preference) private var effect: LyricsEffect = .stack
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("lyricsLeadMilliseconds") private var timingLead = 150
 
     private var query: TrackQuery? {
         guard let track = manager.track, let title = track.title, let artist = track.artist,
@@ -43,7 +43,9 @@ struct ExpandedLyricsView: View {
                 } else {
                     TimelineView(.animation(minimumInterval: 1.0 / 30,
                                             paused: !isVisible || !manager.isPlaying)) { _ in
-                        lyricFrame(loaded.lines, at: manager.position())
+                        LyricStack(lines: loaded.lines,
+                                   time: manager.position() + Double(timingLead) / 1000,
+                                   effect: effect)
                     }
                     .id(loaded.query)
                 }
@@ -70,7 +72,15 @@ struct ExpandedLyricsView: View {
             .foregroundStyle(.white.opacity(0.65))
     }
 
-    private func lyricFrame(_ lines: [LyricLine], at time: TimeInterval) -> some View {
+}
+
+struct LyricStack: View {
+    let lines: [LyricLine]
+    let time: TimeInterval
+    let effect: LyricsEffect
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
         let activeIndex = LRCParser.currentLyricIndex(for: time, in: lines)
         let visibleLines = lines.indices.filter { !lines[$0].text.isEmpty }
         let anchoredIndex = visibleLines.last(where: { $0 <= activeIndex }) ?? visibleLines.first
@@ -183,14 +193,14 @@ private struct LyricWordRenderer: TextRenderer {
                 if delta < 0 {
                     progress = 0
                 } else if sweepsWords, let end = word.end, end > word.start {
-                    progress = min(1, delta / (end - word.start))
+                    progress = min(1, delta / min(0.20, end - word.start))
                 } else {
                     progress = 1
                 }
 
                 if progress < 1 {
                     var muted = ink
-                    muted.opacity *= 0.40
+                    muted.opacity *= delta >= 0 ? 0.74 : 0.40
                     muted.draw(run)
                 }
                 if progress > 0 {

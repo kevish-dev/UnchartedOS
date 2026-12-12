@@ -38,6 +38,20 @@ final class UnchartedOSTests: XCTestCase {
         XCTAssertNil(manager.track)
     }
 
+    @MainActor
+    func testPlaybackClockAccountsForSampleAgeWithoutReportedRate() {
+        let manager = PlaybackManager()
+        let sample = (Date().timeIntervalSince1970 - 1) * 1_000_000
+        manager.update(.init(title: "Track", isPlaying: true, durationMicros: 30_000_000,
+                             elapsedTimeMicros: 4_000_000, timestampEpochMicros: sample))
+        XCTAssertGreaterThanOrEqual(manager.position(), 5)
+        let position = manager.position()
+        manager.update(.init(title: "Track", isPlaying: false, durationMicros: 30_000_000))
+        XCTAssertGreaterThanOrEqual(manager.position(), position)
+        XCTAssertEqual(manager.position(at: ProcessInfo.processInfo.systemUptime + 1),
+                       manager.position(), accuracy: 0.001)
+    }
+
     override func setUpWithError() throws {
         // Put setup code here. This method is called before the invocation of each test method in the class.
     }
