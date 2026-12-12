@@ -1,12 +1,12 @@
 import MediaRemoteAdapter
 import SwiftUI
 
-/// Keeps the mini player above the lock screen’s sign-in area.
+/// Sizes the player in logical points for the display it appears on.
 struct PlayerLayout: Equatable {
     let width: CGFloat
     let screenWidth: CGFloat
-    var lyricsColumnWidth: CGFloat { min(620, max(0, screenWidth - Self.lyricsGap - 64) / 2) }
-    var lyricsPlayerWidth: CGFloat { min(420, lyricsColumnWidth) }
+    let lyricsColumnWidth: CGFloat
+    let lyricsPlayerWidth: CGFloat
     static let lyricsGap: CGFloat = 40
     var compactWidth: CGFloat { max(0, min(336, screenWidth - 32)) }
     let artworkSize: CGFloat
@@ -21,7 +21,11 @@ struct PlayerLayout: Equatable {
 
     init(screen: CGRect) {
         screenWidth = screen.width
-        width = max(0, min(356, screen.width - 32))
+        let largeDisplayAllowance = min(96, max(0, screen.height - 1000) * 0.16)
+        width = max(0, min(356 + largeDisplayAllowance / 2, screen.width - 32))
+        let availableColumnWidth = max(0, screen.width - Self.lyricsGap - 64) / 2
+        lyricsColumnWidth = min(620 + largeDisplayAllowance, availableColumnWidth)
+        lyricsPlayerWidth = min(420 + largeDisplayAllowance, lyricsColumnWidth)
         bottom = screen.minY + min(160, screen.height * 0.17)
         let signInClearance = min(280, max(224, screen.height * 0.26), screen.height * 0.39)
         compactBottom = screen.minY + signInClearance

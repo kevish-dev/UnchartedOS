@@ -14,6 +14,39 @@ import XCTest
 final class UnchartedOSTests: XCTestCase {
 
     @MainActor
+    func testPlayerFitsLaptopAndExternalDisplays() {
+        let laptop = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let ultrawide = CGRect(x: -3440, y: -140, width: 3440, height: 1440)
+        let displays = [
+            laptop,
+            ultrawide,
+            CGRect(x: -1720, y: 250, width: 1720, height: 720),
+            CGRect(x: 1512, y: 200, width: 2560, height: 1440),
+            CGRect(x: 1512, y: -720, width: 1080, height: 1920),
+            CGRect(x: 0, y: 982, width: 1024, height: 576)
+        ]
+
+        for screen in displays {
+            let layout = PlayerLayout(screen: screen)
+            let frames = [
+                layout.frame(in: screen, expanded: false),
+                layout.frame(in: screen, expanded: true),
+                layout.frame(in: screen, expanded: true, lyrics: true)
+            ]
+
+            for frame in frames {
+                XCTAssertTrue(screen.contains(frame), "\(frame) should fit inside \(screen)")
+                XCTAssertEqual(frame.midX, screen.midX, accuracy: 1)
+            }
+        }
+
+        let laptopLayout = PlayerLayout(screen: laptop)
+        let ultrawideLayout = PlayerLayout(screen: ultrawide)
+        XCTAssertEqual(ultrawideLayout.compactWidth, laptopLayout.compactWidth)
+        XCTAssertGreaterThan(ultrawideLayout.lyricsPlayerWidth, laptopLayout.lyricsPlayerWidth)
+    }
+
+    @MainActor
     func testTemporaryNowPlayingGapKeepsThePlayerMounted() async {
         let manager = PlaybackManager()
         manager.update(.init(title: "First track", isPlaying: true))

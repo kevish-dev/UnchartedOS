@@ -21,6 +21,7 @@ struct UnchartedOSApp: App {
 
 private struct PlayerSettings: View {
     @ObservedObject var player: LockScreenController
+    @State private var choosingDisplays = false
     @AppStorage("atollGlassVariant") private var glassVariant: LiquidGlassVariant = .defaultVariant
     @AppStorage(LyricsEffect.preference) private var lyricsEffect: LyricsEffect = .stack
     @AppStorage("lyricsLeadMilliseconds") private var timingLead = 150
@@ -33,6 +34,31 @@ private struct PlayerSettings: View {
             Text("Keeps the display on while the music player is visible.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            Picker("Show player on", selection: $player.displayMode) {
+                ForEach(LockScreenDisplayMode.allCases, id: \.self) { mode in
+                    Text(mode.rawValue).tag(mode)
+                }
+            }
+            if player.displayMode == .selected {
+                Button("Choose displays…") { choosingDisplays = true }
+                    .disabled(player.displays.isEmpty)
+                    .popover(isPresented: $choosingDisplays) {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 0) {
+                                ForEach(player.displays) { display in
+                                    Toggle(display.title, isOn: Binding(
+                                        get: { player.selectedDisplayIDs.contains(display.id) },
+                                        set: { player.setDisplay(display.id, selected: $0) }
+                                    ))
+                                    .toggleStyle(.checkbox)
+                                    .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                                }
+                            }
+                        }
+                        .frame(width: 280, height: CGFloat(min(max(1, player.displays.count), 6)) * 28)
+                        .padding(12)
+                    }
+            }
             Picker("Player glass variant", selection: $glassVariant) {
                 ForEach(LiquidGlassVariant.allCases) { variant in
                     Text("Variant \(variant.rawValue)").tag(variant)
