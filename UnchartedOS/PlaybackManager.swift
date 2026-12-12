@@ -9,8 +9,13 @@ final class PlaybackManager: ObservableObject {
     @Published private(set) var coverArtwork: NSImage?
     private(set) var coverPixelSize = 0
     @Published private var elapsed: TimeInterval = 0
-    private var updatedAt = Date()
+    private var updatedAt = ProcessInfo.processInfo.systemUptime
     private let controller = MediaController()
+    private var artworkLookup: Task<Void, Never>?
+    private var pendingTrackClear: Task<Void, Never>?
+    var upgradesSpotifyArtwork = false {
+        didSet { refreshSpotifyArtwork() }
+    }
 
     var isPlaying: Bool { track?.isPlaying == true }
     var duration: TimeInterval { max(0, (track?.durationMicros ?? 0) / 1_000_000) }
@@ -25,33 +30,79 @@ final class PlaybackManager: ObservableObject {
         controller.startListening()
     }
 
-    func stop() { controller.stopListening() }
+    func stop() {
+        pendingTrackClear?.cancel()
+        pendingTrackClear = nil
+        artworkLookup?.cancel()
+        controller.stopListening()
+    }
 
     func update(_ payload: TrackInfo.Payload?) {
-        if payload?.uniqueIdentifier != track?.uniqueIdentifier || payload?.bundleIdentifier != track?.bundleIdentifier {
+        guard let payload else {
+            // Some players briefly clear Now Playing between tracks.
+            guard track != nil, pendingTrackClear == nil else { return }
+            pendingTrackClear = Task { [weak self] in
+                do {
+                    try await Task.sleep(for: .milliseconds(2500))
+                } catch {
+                    return
+                }
+                self?.pendingTrackClear = nil
+                self?.apply(nil)
+            }
+            return
+        }
+
+        pendingTrackClear?.cancel()
+        pendingTrackClear = nil
+        apply(payload)
+    }
+
+    private func apply(_ payload: TrackInfo.Payload?) {
+        let changedTrack = payload?.uniqueIdentifier != track?.uniqueIdentifier
+            || payload?.bundleIdentifier != track?.bundleIdentifier
+        if changedTrack {
             coverArtwork = nil
             coverPixelSize = 0
         }
-        if let artwork = payload?.artwork {
-            let pixels = artwork.representations.map { min($0.pixelsWide, $0.pixelsHigh) }.max() ?? 0
-            if coverArtwork == nil || pixels > coverPixelSize {
-                coverArtwork = artwork
-                coverPixelSize = pixels
-            }
-        }
+        if let artwork = payload?.artwork { keepLargerCover(artwork) }
         elapsed = payload?.currentElapsedTime ?? (payload?.elapsedTimeMicros ?? 0) / 1_000_000
-        updatedAt = Date()
+        updatedAt = ProcessInfo.processInfo.systemUptime
         track = payload
+        if changedTrack { refreshSpotifyArtwork() }
     }
 
-    func position(at date: Date) -> TimeInterval {
-        let advance = isPlaying ? date.timeIntervalSince(updatedAt) * (track?.playbackRate ?? 1) : 0
-        return min(max(0, elapsed + advance), duration)
+    private func keepLargerCover(_ image: NSImage) {
+        let pixels = image.representations.map { min($0.pixelsWide, $0.pixelsHigh) }.max() ?? 0
+        if coverArtwork == nil || pixels > coverPixelSize {
+            coverArtwork = image
+            coverPixelSize = pixels
+        }
+    }
+
+    private func refreshSpotifyArtwork() {
+        artworkLookup?.cancel()
+        artworkLookup = nil
+        guard upgradesSpotifyArtwork, track?.bundleIdentifier == "com.spotify.client",
+              let title = track?.title, coverPixelSize < 2000 else { return }
+        let expected = SpotifyArtwork.Track(title: title, album: track?.album)
+
+        artworkLookup = Task { [weak self] in
+            guard let data = await SpotifyArtwork.load(for: expected), !Task.isCancelled,
+                  let image = NSImage(data: data) else { return }
+            self?.keepLargerCover(image)
+        }
+    }
+
+    func position(at uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) -> TimeInterval {
+        let advance = isPlaying ? max(0, uptime - updatedAt) * (track?.playbackRate ?? 1) : 0
+        let position = max(0, elapsed + advance)
+        return duration > 0 ? min(position, duration) : position
     }
 
     func seek(to seconds: TimeInterval) {
         elapsed = min(max(0, seconds), duration)
-        updatedAt = Date()
+        updatedAt = ProcessInfo.processInfo.systemUptime
         controller.setTime(seconds: elapsed)
     }
 

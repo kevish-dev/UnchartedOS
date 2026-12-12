@@ -4,22 +4,31 @@ import SwiftUI
 /// The strip stays at the same screen position when the artwork opens above it.
 struct PlayerLayout: Equatable {
     let width: CGFloat
-    var compactWidth: CGFloat { min(width, 352) }
+    let screenWidth: CGFloat
+    var lyricsColumnWidth: CGFloat { min(620, max(0, screenWidth - Self.lyricsGap - 64) / 2) }
+    var lyricsPlayerWidth: CGFloat { min(320, width, lyricsColumnWidth) }
+    static let lyricsGap: CGFloat = 40
+    var compactWidth: CGFloat { max(0, min(420, screenWidth - 32)) }
     let artworkSize: CGFloat
     static let artworkGap: CGFloat = 20
     let bottom: CGFloat
-    static let stripHeight: CGFloat = 128
-    static let compactHeight: CGFloat = 144
+    static let stripHeight: CGFloat = 108
+    static let compactHeight: CGFloat = 180
+    static let compactCoverSize: CGFloat = 60
+    static let compactCoverInset: CGFloat = 16
 
     init(screen: CGRect) {
-        width = max(0, min(448, screen.width - 32))
+        screenWidth = screen.width
+        width = max(0, min(356, screen.width - 32))
         bottom = screen.minY + min(160, screen.height * 0.17)
         let available = screen.minY + screen.height * 0.73 - bottom - Self.stripHeight
         artworkSize = max(0, min(screen.width * 0.72, screen.height * 0.47, available - Self.artworkGap))
     }
 
-    func frame(in screen: CGRect, expanded: Bool) -> CGRect {
-        let panelWidth = expanded ? max(width, artworkSize + 36) : compactWidth
+    func frame(in screen: CGRect, expanded: Bool, lyrics: Bool = false) -> CGRect {
+        let artworkWidth = max(width, artworkSize + 36)
+        let lyricsPanelWidth = lyricsColumnWidth * 2 + Self.lyricsGap + 24
+        let panelWidth = expanded ? max(artworkWidth, lyrics ? lyricsPanelWidth : 0) : compactWidth
         let height = expanded ? Self.stripHeight + artworkSize + Self.artworkGap + 8 : Self.compactHeight
         return CGRect(x: screen.midX - panelWidth / 2, y: bottom, width: panelWidth,
                       height: height).integral
@@ -29,214 +38,261 @@ struct PlayerLayout: Equatable {
 struct LockScreenPlayer: View {
     @ObservedObject var manager: PlaybackManager
     let layout: PlayerLayout
-    var resize: (Bool) -> Void
+    let lyricsService: LyricsService
+    var resize: (Bool, Bool) -> Void
     var setBackdrop: (Bool) -> Void
     @State private var expanded = false
+    @State private var showsLyrics = false
+    @AppStorage("expandedPlayerShowsLyrics") private var prefersLyrics = false
+    @State private var transitionID = 0
+    @AppStorage("atollGlassVariant") private var glassVariant: LiquidGlassVariant = .defaultVariant
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
 
     private var canExpand: Bool { manager.coverArtwork != nil && layout.artworkSize >= 80 }
-    private let shape = RoundedRectangle(cornerRadius: 27, style: .continuous)
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if expanded {
-                artworkStage
-                    .padding(.top, 8)
-                    .padding(.bottom, PlayerLayout.artworkGap)
-                    .transition(reduceMotion ? .opacity : .scale(scale: 0.84, anchor: .bottom).combined(with: .opacity))
-            }
-            ZStack {
-                if expanded {
-                    expandedControls
-                        .transition(.opacity)
-                } else {
-                    compactControls
-                        .transition(.opacity)
-                }
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 20)
-            .frame(height: expanded ? PlayerLayout.stripHeight : PlayerLayout.compactHeight)
-            .frame(width: expanded ? layout.width : layout.compactWidth)
-            .glassEffect(expanded ? .regular.tint(.black.opacity(0.24)) : .clear, in: shape)
-            .background {
-                if !expanded { shape.fill(.black.opacity(0.14)) }
-            }
-            .overlay {
-                if !expanded {
-                    shape.strokeBorder(
-                        LinearGradient(stops: [
-                            .init(color: .white.opacity(0.46), location: 0),
-                            .init(color: .white.opacity(0.10), location: 0.43),
-                            .init(color: .white.opacity(0.06), location: 0.62),
-                            .init(color: .white.opacity(0.35), location: 1)
-                        ], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: 1
-                    )
-                    .allowsHitTesting(false)
-                }
-            }
-            .zIndex(1)
-        }
-        .foregroundStyle(.white)
-        .environment(\.colorScheme, .dark)
-        .frame(maxHeight: .infinity, alignment: .bottom)
-        .onChange(of: canExpand) { if !canExpand && expanded { toggleArtwork() } }
+    private var trackIdentity: [String?] {
+        [manager.track?.bundleIdentifier, manager.track?.uniqueIdentifier]
     }
 
-    private var expandedControls: some View {
-        VStack(spacing: 7) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
+    private var expandedCoverSize: CGFloat {
+        let sourceSize = CGFloat(manager.coverPixelSize) / displayScale
+        return min(layout.artworkSize, max(layout.artworkSize * 0.84, sourceSize))
+    }
+
+    var body: some View {
+        ArtworkTransitionLayout(player: layout, expandedCoverSize: expandedCoverSize,
+                                progress: expanded ? 1 : 0, lyricsProgress: showsLyrics ? 1 : 0) {
+            controls
+            Button(action: toggleArtwork) {
+                GeometryReader { geometry in
+                    cover
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .clipShape(.rect(cornerRadius: expanded ? 18 : 16))
+                        .contentShape(.rect(cornerRadius: expanded ? 18 : 16))
+                }
+            }
+            .accessibilityLabel(expanded ? "Show macOS Lock Screen" : "Expand album artwork")
+            .disabled(!canExpand && !expanded)
+
+            ExpandedLyricsView(manager: manager, service: lyricsService, isVisible: showsLyrics)
+                .opacity(showsLyrics ? 1 : 0)
+                .accessibilityHidden(!showsLyrics)
+                .allowsHitTesting(false)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .onChange(of: layout.artworkSize) { if layout.artworkSize < 80 && expanded { toggleArtwork() } }
+    }
+
+    private var controls: some View {
+        VStack(spacing: expanded ? 5 : 12) {
+            ZStack(alignment: .leading) {
+                VStack(alignment: .leading, spacing: expanded ? 3 : 2) {
                     Text(manager.track?.title ?? "Unknown Track")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: expanded ? 15 : 12, weight: .semibold))
                     Text(manager.track?.artist ?? manager.track?.album ?? "")
-                        .font(.subheadline)
+                        .font(expanded ? .subheadline : .system(size: 11))
                         .foregroundStyle(.secondary)
                 }
                 .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                Button("Show macOS Lock Screen", systemImage: "arrow.down.right.and.arrow.up.left", action: toggleArtwork)
-                    .labelStyle(.iconOnly)
-                    .font(.system(size: 12, weight: .semibold))
-                    .frame(width: 30, height: 30)
-                    .background(.white.opacity(0.14), in: Circle())
-                    .help("Show macOS Lock Screen")
+                .id(trackIdentity)
+                .transition(.opacity)
             }
-
-            if manager.duration > 0 {
-                PlaybackScrubber(manager: manager, showsRemainingTime: true)
-            }
-
-            HStack(spacing: 24) {
-                Button("Previous track", systemImage: "backward.fill", action: manager.previousTrack)
-                    .frame(width: 40, height: 32)
-                Button(action: manager.togglePlayPause) {
-                    Image(systemName: manager.isPlaying ? "pause.fill" : "play.fill")
-                        .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-                        .frame(width: 40, height: 32)
-                        .background(.white.opacity(0.14), in: Capsule())
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: trackIdentity)
+            .frame(maxWidth: .infinity, minHeight: expanded ? 32 : PlayerLayout.compactCoverSize, alignment: .leading)
+            .padding(.leading, expanded ? 0 : PlayerLayout.compactCoverSize + 16)
+            .padding(.trailing, expanded ? 32 : 0)
+            .overlay(alignment: .trailing) {
+                Button(action: toggleLyrics) {
+                    Image(systemName: "quote.bubble")
+                        .font(.system(size: 14, weight: .semibold))
+                        .frame(width: 28, height: 28)
+                        .background(.white.opacity(showsLyrics ? 0.22 : 0.10), in: Circle())
+                        .contentShape(Circle())
                 }
-                .accessibilityLabel(manager.isPlaying ? "Pause" : "Play")
-                Button("Next track", systemImage: "forward.fill", action: manager.nextTrack)
-                    .frame(width: 40, height: 32)
-            }
-            .labelStyle(.iconOnly)
-            .font(.system(size: 17, weight: .semibold))
-        }
-    }
-
-    private var compactControls: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 13) {
-                Button { toggleArtwork() } label: {
-                    cover
-                        .frame(width: 54, height: 54)
-                        .clipShape(RoundedRectangle(cornerRadius: 11))
-                        .overlay(alignment: .bottomTrailing) {
-                            if canExpand {
-                                Image(systemName: "arrow.up.left.and.arrow.down.right")
-                                    .font(.system(size: 8, weight: .bold))
-                                    .padding(4).background(.black.opacity(0.72), in: Circle())
-                                    .padding(2)
-                            }
-                        }
-                }
-                .accessibilityLabel("Expand album artwork")
-                .disabled(!canExpand)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    if let source = manager.track?.applicationName, !source.isEmpty {
-                        Text(source).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
-                    }
-                    Text(manager.track?.title ?? "Unknown Track")
-                        .font(.system(size: 17, weight: .semibold))
-                    Text(manager.track?.artist ?? manager.track?.album ?? "")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if manager.duration > 0 {
-                PlaybackScrubber(manager: manager, showsRemainingTime: true)
+                .accessibilityLabel(showsLyrics ? "Hide lyrics" : "Show lyrics")
+                .accessibilityAddTraits(showsLyrics ? .isSelected : [])
+                .opacity(expanded ? 1 : 0)
+                .disabled(!expanded)
+                .accessibilityHidden(!expanded)
             }
 
-            HStack(spacing: 20) {
+            PlaybackScrubber(manager: manager, showsRemainingTime: true, quietTrack: !expanded)
+                .frame(height: 17)
+                .opacity(manager.duration > 0 ? 1 : 0)
+                .disabled(manager.duration <= 0)
+                .accessibilityHidden(manager.duration <= 0)
+
+            HStack(spacing: expanded ? 12 : 20) {
                 Button(action: manager.previousTrack) {
                     Image(systemName: "backward.fill")
-                        .frame(width: 42, height: 32)
-                        .contentShape(Rectangle())
+                        .font(.system(size: expanded ? 15 : 18, weight: .semibold))
+                        .frame(width: expanded ? 32 : 42, height: expanded ? 30 : 42)
+                        .contentShape(Circle())
                 }
+                .buttonStyle(TransportFeedback(enabled: !expanded, direction: -1))
                 .accessibilityLabel("Previous track")
 
                 Button(action: manager.togglePlayPause) {
                     Image(systemName: manager.isPlaying ? "pause.fill" : "play.fill")
                         .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-                        .font(.system(size: 18, weight: .semibold))
-                        .frame(width: 48, height: 32)
-                        .background(.white.opacity(0.13), in: Capsule())
+                        .font(.system(size: expanded ? 18 : 26, weight: .semibold))
+                        .frame(width: expanded ? 36 : 48, height: expanded ? 30 : 48)
+                        .background {
+                            if !expanded {
+                                LiquidGlassBackground(variant: glassVariant, cornerRadius: 24) {
+                                    Color.clear
+                                }
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                            }
+                        }
                         .contentShape(Capsule())
                 }
+                .buttonStyle(TransportFeedback(enabled: !expanded, direction: 0))
                 .accessibilityLabel(manager.isPlaying ? "Pause" : "Play")
 
                 Button(action: manager.nextTrack) {
                     Image(systemName: "forward.fill")
-                        .frame(width: 42, height: 32)
-                        .contentShape(Rectangle())
+                        .font(.system(size: expanded ? 15 : 18, weight: .semibold))
+                        .frame(width: expanded ? 32 : 42, height: expanded ? 30 : 42)
+                        .contentShape(Circle())
                 }
+                .buttonStyle(TransportFeedback(enabled: !expanded, direction: 1))
                 .accessibilityLabel("Next track")
             }
             .font(.system(size: 15, weight: .semibold))
         }
         .shadow(color: .black.opacity(0.32), radius: 2, y: 1)
+        .padding(.horizontal, expanded ? 16 : PlayerLayout.compactCoverInset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            LiquidGlassBackground(variant: glassVariant, cornerRadius: expanded ? 27 : 28) {
+                Color.clear
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 
     private func toggleArtwork() {
         let opening = !expanded
-        if opening { resize(true) }
+        let lyrics = opening && prefersLyrics
+        if opening { resize(true, lyrics) }
         setBackdrop(opening)
-        let motion: Animation = reduceMotion ? .easeOut(duration: 0.12) : .smooth(duration: 0.44)
+        transition(toExpanded: opening, lyrics: lyrics)
+    }
+
+    private func toggleLyrics() {
+        guard expanded else { return }
+        let lyrics = !showsLyrics
+        prefersLyrics = lyrics
+        if lyrics { resize(true, true) }
+        transition(toExpanded: true, lyrics: lyrics)
+    }
+
+    private func transition(toExpanded: Bool, lyrics: Bool) {
+        transitionID += 1
+        let id = transitionID
+        let motion: Animation? = reduceMotion ? nil : .easeInOut(duration: 0.44)
         withAnimation(motion, completionCriteria: .removed) {
-            expanded = opening
+            expanded = toExpanded
+            showsLyrics = lyrics
         } completion: {
-            if !expanded { resize(false) }
+            guard transitionID == id else { return }
+            if !lyrics { resize(toExpanded, false) }
         }
     }
 
     private var cover: some View {
-        Group {
-            if let art = manager.coverArtwork {
-                Image(nsImage: art).resizable().scaledToFill()
-            } else {
-                Image(systemName: "music.note").frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(.white.opacity(0.12))
+        ZStack {
+            Group {
+                if let art = manager.coverArtwork {
+                    Image(nsImage: art).resizable().interpolation(.high).scaledToFill()
+                } else {
+                    Image(systemName: "music.note").frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(.white.opacity(0.12))
+                }
             }
+            .id(manager.coverArtwork.map(ObjectIdentifier.init))
+            .transition(.opacity)
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25),
+                   value: manager.coverArtwork.map(ObjectIdentifier.init))
+    }
+}
+
+private struct TransportFeedback: ButtonStyle {
+    let enabled: Bool
+    let direction: CGFloat
+    @State private var hovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background {
+                Circle()
+                    .fill(.white.opacity(enabled && hovered ? 0.12 : 0))
+                    .allowsHitTesting(false)
+            }
+            .scaleEffect(enabled && configuration.isPressed && !reduceMotion ? 0.91 : 1)
+            .offset(x: enabled && configuration.isPressed && !reduceMotion ? direction * 4 : 0)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.20), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: hovered)
+            .onHover { hovered = $0 }
+    }
+}
+
+/// Both directions interpolate the same rectangles relative to the panel's bottom center.
+private struct ArtworkTransitionLayout: Layout {
+    let player: PlayerLayout
+    let expandedCoverSize: CGFloat
+    var progress: CGFloat
+    var lyricsProgress: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(progress, lyricsProgress) }
+        set {
+            progress = newValue.first
+            lyricsProgress = newValue.second
         }
     }
 
-    private var artworkStage: some View {
-        let sourceSize = CGFloat(manager.coverPixelSize) / displayScale
-        let coverSize = min(layout.artworkSize, max(layout.artworkSize * 0.84, sourceSize))
-        return Button(action: toggleArtwork) {
-            ZStack {
-                if let artwork = manager.coverArtwork {
-                    Image(nsImage: artwork)
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFit()
-                        .frame(width: coverSize, height: coverSize)
-                        .clipShape(.rect(cornerRadius: 18))
-                        .id(manager.track?.uniqueIdentifier)
-                        .transition(.opacity)
-                }
-            }
-            .frame(width: layout.artworkSize, height: layout.artworkSize, alignment: .bottom)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: manager.track?.uniqueIdentifier)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Close expanded artwork")
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions(
+            by: CGSize(width: player.compactWidth, height: PlayerLayout.compactHeight)
+        )
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let columnOffset = (player.lyricsColumnWidth + PlayerLayout.lyricsGap) / 2
+        let playerCenterX = bounds.midX - columnOffset * lyricsProgress
+        let expandedWidth = player.width + (player.lyricsPlayerWidth - player.width) * lyricsProgress
+        let cardWidth = interpolate(player.compactWidth, expandedWidth)
+        let cardHeight = interpolate(PlayerLayout.compactHeight, PlayerLayout.stripHeight)
+        subviews[0].place(at: CGPoint(x: playerCenterX, y: bounds.maxY), anchor: .bottom,
+                          proposal: ProposedViewSize(width: cardWidth, height: cardHeight))
+
+        let sideCoverSize = min(player.lyricsPlayerWidth, expandedCoverSize)
+        let coverSize = interpolate(PlayerLayout.compactCoverSize, expandedCoverSize + (sideCoverSize - expandedCoverSize) * lyricsProgress)
+        let compactCoverCenter = -player.compactWidth / 2
+            + PlayerLayout.compactCoverInset + PlayerLayout.compactCoverSize / 2
+        let coverCenterX = playerCenterX + interpolate(compactCoverCenter, 0)
+        let coverBottomInset = interpolate(PlayerLayout.compactHeight - PlayerLayout.compactCoverInset - PlayerLayout.compactCoverSize,
+                                           PlayerLayout.stripHeight + PlayerLayout.artworkGap)
+        subviews[1].place(at: CGPoint(x: coverCenterX, y: bounds.maxY - coverBottomInset), anchor: .bottom,
+                          proposal: ProposedViewSize(width: coverSize, height: coverSize))
+
+        let lyricsCenter = bounds.midX + columnOffset
+        subviews[2].place(at: CGPoint(x: lyricsCenter + 24 * (1 - lyricsProgress), y: bounds.midY),
+                          anchor: .center,
+                          proposal: ProposedViewSize(width: player.lyricsColumnWidth, height: max(0, bounds.height - 8)))
+    }
+
+    private func interpolate(_ compact: CGFloat, _ expanded: CGFloat) -> CGFloat {
+        compact + (expanded - compact) * progress
     }
 }
 
@@ -249,14 +305,9 @@ struct AlbumArtworkBackdrop: View {
             ZStack {
                 Color.black
                 if let artwork = manager.coverArtwork {
-                    Image(nsImage: artwork).resizable().scaledToFill()
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .clipped()
-                        .blur(radius: 8, opaque: true)
-                        .overlay {
-                            LinearGradient(colors: [.black.opacity(0.44), .black.opacity(0.19), .black.opacity(0.51)],
-                                           startPoint: .top, endPoint: .bottom)
-                        }
+                    MovingAlbumArtwork(artwork: artwork, size: geometry.size,
+                                       isMoving: manager.isPlaying && !reduceMotion,
+                                       reduceMotion: reduceMotion)
                         .id(manager.track?.uniqueIdentifier)
                         .transition(.opacity)
                 }
@@ -285,28 +336,88 @@ struct AlbumArtworkBackdrop: View {
     }
 }
 
+private struct MovingAlbumArtwork: View {
+    let artwork: NSImage
+    let size: CGSize
+    let isMoving: Bool
+    let reduceMotion: Bool
+    @State private var startedAt: ContinuousClock.Instant?
+    @State private var elapsed = Duration.zero
+
+    var body: some View {
+        TimelineView(.animation(paused: !isMoving)) { _ in
+            let time = elapsed + (startedAt?.duration(to: .now) ?? .zero)
+            let seconds = Double(time.components.seconds) + Double(time.components.attoseconds) / 1e18
+            let phase = reduceMotion ? 0 : seconds * (2 * .pi / 32)
+            let span = max(size.width, size.height)
+            let tilt = 2.2 * min(size.width, size.height) / max(1, span)
+
+            ZStack {
+                Image(nsImage: artwork)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
+                    .frame(width: size.width, height: size.height)
+                    .clipped()
+                    .blur(radius: 11, opaque: true)
+                    .scaleEffect(reduceMotion ? 1 : 1.16 + 0.025 * sin(2 * phase))
+                    .rotationEffect(.degrees(tilt * sin(phase)))
+                    .offset(x: size.width * 0.034 * sin(phase),
+                            y: size.height * 0.027 * sin(2 * phase))
+
+                RadialGradient(
+                    colors: [.white.opacity(0.13), .clear],
+                    center: UnitPoint(x: 0.50 + 0.25 * sin(phase), y: 0.34 - 0.11 * cos(phase)),
+                    startRadius: 0,
+                    endRadius: span * 0.62
+                )
+                .blendMode(.softLight)
+
+                RadialGradient(colors: [.clear, .black.opacity(0.43)],
+                               center: .center, startRadius: span * 0.19, endRadius: span * 0.64)
+                LinearGradient(colors: [.black.opacity(0.37), .black.opacity(0.12), .black.opacity(0.45)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+            .frame(width: size.width, height: size.height)
+            .clipped()
+        }
+        .onChange(of: isMoving, initial: true) {
+            let now = ContinuousClock.now
+            if isMoving {
+                startedAt = now
+            } else if let start = startedAt {
+                elapsed += start.duration(to: now)
+                startedAt = nil
+            }
+        }
+    }
+}
+
 private struct PlaybackScrubber: View {
     @ObservedObject var manager: PlaybackManager
     var showsRemainingTime = false
+    var quietTrack = false
+    @State private var isHovering = false
     @State private var seekPosition: Double?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         TimelineView(.animation(minimumInterval: reduceMotion ? 1 : 0.2,
-                                paused: !manager.isPlaying || seekPosition != nil)) { tick in
-            let position = min(seekPosition ?? manager.position(at: tick.date), manager.duration)
+                                paused: !manager.isPlaying || seekPosition != nil)) { _ in
+            let position = min(seekPosition ?? manager.position(), manager.duration)
             HStack(spacing: 8) {
                 Text(Duration.seconds(position.rounded(.down)).formatted(.time(pattern: .minuteSecond)))
                     .monospacedDigit().font(.caption2).foregroundStyle(.secondary)
                 Slider(value: Binding(get: { position }, set: { seekPosition = $0 }),
-                       in: 0...manager.duration) { editing in
+                       in: 0...max(manager.duration, 1)) { editing in
                     if !editing, let seekPosition {
                         manager.seek(to: seekPosition)
                         self.seekPosition = nil
                     }
                 }
                 .controlSize(.mini)
-                .tint(.white)
+                .tint(.white.opacity(quietTrack && !isHovering && seekPosition == nil ? 0.62 : 1))
+                .onHover { isHovering = $0 }
                 .accessibilityLabel("Playback position")
                 if showsRemainingTime {
                     let remaining = max(0, manager.duration - position)

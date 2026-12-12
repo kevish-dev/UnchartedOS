@@ -22,12 +22,21 @@ final class LockScreenController: NSObject, NSApplicationDelegate, ObservableObj
         }
     }
 
+    @Published var upgradesSpotifyArtwork = UserDefaults.standard.bool(forKey: "upgradesSpotifyArtwork") {
+        didSet {
+            UserDefaults.standard.set(upgradesSpotifyArtwork, forKey: "upgradesSpotifyArtwork")
+            manager.upgradesSpotifyArtwork = upgradesSpotifyArtwork
+        }
+    }
+
     private let manager = PlaybackManager()
+    private let lyricsService = LyricsService()
     private var displaySleepAssertion: IOPMAssertionID?
     private var panel: NSPanel?
     private var backdrop: NSPanel?
     private var backdropTransition = 0
     private var expandedPanel = false
+    private var lyricsPanel = false
     private var currentLayout: PlayerLayout?
     private var isLocked = false
     private var hasTrack = false
@@ -45,6 +54,7 @@ final class LockScreenController: NSObject, NSApplicationDelegate, ObservableObj
             self?.hasTrack = present
             self?.updatePanel()
         }
+        manager.upgradesSpotifyArtwork = upgradesSpotifyArtwork
         manager.start()
     }
 
@@ -74,6 +84,7 @@ final class LockScreenController: NSObject, NSApplicationDelegate, ObservableObj
             backdrop = nil
             currentLayout = nil
             expandedPanel = false
+            lyricsPanel = false
             return
         }
 
@@ -82,10 +93,13 @@ final class LockScreenController: NSObject, NSApplicationDelegate, ObservableObj
         panel = window
         if layout != currentLayout {
             currentLayout = layout
-            let view = LockScreenPlayer(manager: manager, layout: layout, resize: { [weak self, weak window] expanded in
+            let view = LockScreenPlayer(manager: manager, layout: layout, lyricsService: lyricsService,
+                                        resize: { [weak self, weak window] expanded, lyrics in
                 guard let self, let window, window === self.panel, let screen = NSScreen.screens.first else { return }
                 self.expandedPanel = expanded
-                window.setFrame(layout.frame(in: screen.frame, expanded: expanded), display: true)
+                self.lyricsPanel = lyrics
+                window.setFrame(layout.frame(in: screen.frame, expanded: expanded, lyrics: lyrics), display: true)
+                window.contentView?.layoutSubtreeIfNeeded()
             }, setBackdrop: { [weak self] visible in
                 self?.setBackdrop(visible)
             })
@@ -98,7 +112,7 @@ final class LockScreenController: NSObject, NSApplicationDelegate, ObservableObj
             }
         }
         backdrop?.setFrame(screen.frame, display: true)
-        window.setFrame(layout.frame(in: screen.frame, expanded: expandedPanel), display: true)
+        window.setFrame(layout.frame(in: screen.frame, expanded: expandedPanel, lyrics: lyricsPanel), display: true)
         window.orderFrontRegardless()
         setDisplayAwake(keepsDisplayAwake)
     }

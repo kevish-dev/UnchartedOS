@@ -11,6 +11,35 @@ import XCTest
 
 final class LRCParserTests: XCTestCase {
 
+    func testLyricsfileKeepsExactWordTimesAndLineFallback() {
+        let yaml = """
+        version: '1.0'
+        lines:
+          - text: One two
+            start_ms: 1234
+            end_ms: 2840
+            words:
+              - text: "One "
+                start_ms: 1234
+                end_ms: 1600
+              - text: two
+                start_ms: 1805
+          - text: Untimed words
+            start_ms: 3250
+          - text: Incomplete word timing
+            start_ms: 4500
+            words:
+              - text: "Incomplete "
+                start_ms: 4550
+        """
+        let lines = LyricsfileParser.parse(yaml)
+        XCTAssertEqual(lines.map(\.timestamp), [1.234, 3.25, 4.5])
+        XCTAssertEqual(lines.first?.end, 2.84)
+        XCTAssertEqual(lines.first?.words.map(\.start), [1.234, 1.805])
+        XCTAssertEqual(lines.first?.words.first?.end, 1.6)
+        XCTAssertEqual(lines.dropFirst().map(\.words.count), [0, 0])
+    }
+
     // 1. Parsing normal synchronized LRC file
     func testParseNormalLRC() {
         let lrc = """

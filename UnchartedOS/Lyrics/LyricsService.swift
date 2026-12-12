@@ -218,8 +218,9 @@ actor LyricsService {
                 }
             }
 
-            // Prefer candidates with synced lyrics
-            if let synced = candidate.syncedLyrics, !synced.isEmpty {
+            if candidate.hasWordSync == true {
+                score += 18.0
+            } else if let synced = candidate.syncedLyrics, !synced.isEmpty {
                 score += 15.0
             }
 
@@ -236,7 +237,8 @@ actor LyricsService {
         let syncedString = track.syncedLyrics?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let plainString = track.plainLyrics?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
-        let syncedLines = LRCParser.parse(syncedString)
+        let exactLines = track.lyricsfile.map { LyricsfileParser.parse($0) } ?? []
+        let syncedLines = exactLines.isEmpty ? LRCParser.parse(syncedString) : exactLines
         let isInstrumental = track.instrumental == true || syncedString.lowercased().contains("[instrumental]")
             || plainString.lowercased().contains("[instrumental]")
 

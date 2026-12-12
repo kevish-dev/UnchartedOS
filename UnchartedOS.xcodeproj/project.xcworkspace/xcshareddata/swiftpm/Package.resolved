@@ -1,5 +1,5 @@
 {
-  "originHash" : "87a6be979fc95f8f2e0fab79d3fa1fccd85ba2449a6d0775e98fd11926bb92b9",
+  "originHash" : "696ac18a1e0d9b5f83fad4339e6fa662c576a2bed8d0d5f99a8e261d847ce4b0",
   "pins" : [
     {
       "identity" : "mediaremote-adapter",
@@ -17,6 +17,15 @@
       "state" : {
         "revision" : "b7bd99f62a0673a99bed4bfd31098ca1dcdd10eb",
         "version" : "1.0.0"
+      }
+    },
+    {
+      "identity" : "yams",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/jpsim/Yams.git",
+      "state" : {
+        "revision" : "a2bfbce1e81b25c497111762e8082d1062c9cee0",
+        "version" : "6.3.0"
       }
     }
   ],

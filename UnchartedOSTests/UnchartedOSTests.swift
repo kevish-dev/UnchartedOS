@@ -5,9 +5,38 @@
 //  Created by Kevish Sewliya on 04/08/26.
 //
 
+import Combine
+import MediaRemoteAdapter
+
 import XCTest
+@testable import UnchartedOS
 
 final class UnchartedOSTests: XCTestCase {
+
+    @MainActor
+    func testTemporaryNowPlayingGapKeepsThePlayerMounted() async {
+        let manager = PlaybackManager()
+        manager.update(.init(title: "First track", isPlaying: true))
+        manager.update(nil)
+        manager.update(nil)
+        XCTAssertEqual(manager.track?.title, "First track")
+
+        manager.update(.init(title: "Next track", isPlaying: true))
+        XCTAssertEqual(manager.track?.title, "Next track")
+
+        try? await Task.sleep(for: .milliseconds(2700))
+        XCTAssertEqual(manager.track?.title, "Next track", "The cancelled timeout must not clear the new track")
+
+        let cleared = expectation(description: "Sustained Now Playing loss clears the player")
+        let observer = manager.$track.dropFirst().sink { track in
+            if track == nil { cleared.fulfill() }
+        }
+        defer { observer.cancel() }
+        manager.update(nil)
+        XCTAssertEqual(manager.track?.title, "Next track")
+        await fulfillment(of: [cleared], timeout: 5)
+        XCTAssertNil(manager.track)
+    }
 
     override func setUpWithError() throws {
         // Put setup code here. This method is called before the invocation of each test method in the class.

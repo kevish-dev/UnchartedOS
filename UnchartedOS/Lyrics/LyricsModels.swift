@@ -14,6 +14,8 @@ nonisolated struct LyricLine: Identifiable, Codable, Equatable, Sendable {
     let id: UUID
     let timestamp: TimeInterval
     let text: String
+    var end: TimeInterval? = nil
+    var words: [TimedLyricWord] = []
 
     init(
         id: UUID = UUID(),
@@ -24,6 +26,12 @@ nonisolated struct LyricLine: Identifiable, Codable, Equatable, Sendable {
         self.timestamp = timestamp
         self.text = text
     }
+}
+
+nonisolated struct TimedLyricWord: Codable, Equatable, Sendable {
+    let text: String
+    let start: TimeInterval
+    let end: TimeInterval?
 }
 
 // MARK: - Lyrics Lookup Key
@@ -102,6 +110,8 @@ nonisolated struct LRCLIBTrackResponse: Codable, Sendable {
     let plainLyrics: String?
     let syncedLyrics: String?
     var instrumental: Bool?
+    var lyricsfile: String?
+    var hasWordSync: Bool?
 }
 
 // MARK: - Lyrics Result
