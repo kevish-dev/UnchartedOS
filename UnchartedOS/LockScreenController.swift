@@ -34,7 +34,7 @@ final class LockScreenController: NSObject, NSApplicationDelegate, ObservableObj
         }
     }
 
-    @Published var upgradesSpotifyArtwork = UserDefaults.standard.bool(forKey: "upgradesSpotifyArtwork") {
+    @Published var upgradesSpotifyArtwork = UserDefaults.standard.object(forKey: "upgradesSpotifyArtwork") as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(upgradesSpotifyArtwork, forKey: "upgradesSpotifyArtwork")
             manager.upgradesSpotifyArtwork = upgradesSpotifyArtwork

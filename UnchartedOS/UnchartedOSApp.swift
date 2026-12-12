@@ -1,3 +1,4 @@
+import ServiceManagement
 import SwiftUI
 
 @main
@@ -28,6 +29,7 @@ private struct PlayerSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            LaunchAtLoginSetting()
             Toggle("Show music on the lock screen", isOn: $player.isEnabled)
             Toggle("Keep display awake on the lock screen", isOn: $player.keepsDisplayAwake)
                 .disabled(!player.isEnabled)
@@ -77,7 +79,7 @@ private struct PlayerSettings: View {
                      : "Lyrics timing: \(abs(timingLead)) ms \(timingLead > 0 ? "earlier" : "later")")
             }
             Toggle("High-resolution Spotify artwork", isOn: $player.upgradesSpotifyArtwork)
-            Text("Uses Spotify Automation permission to find the current cover.")
+            Text("Allow Spotify access in Automation to load the highest available cover resolution.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -86,6 +88,58 @@ private struct PlayerSettings: View {
     }
 }
 
+
+private struct LaunchAtLoginSetting: View {
+    @State private var status = SMAppService.mainApp.status
+    @State private var errorMessage: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle("Launch at login", isOn: Binding(
+                get: { status == .enabled || status == .requiresApproval },
+                set: setEnabled
+            ))
+            if status == .requiresApproval {
+                Text("Allow UnchartedOS in Login Items to finish enabling automatic startup.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button("Open Login Items…") {
+                    SMAppService.openSystemSettingsLoginItems()
+                }
+            }
+        }
+        .onAppear { refreshStatus() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+            refreshStatus()
+        }
+        .alert("Couldn’t change Launch at login", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    private func refreshStatus() {
+        status = SMAppService.mainApp.status
+    }
+
+    private func setEnabled(_ enabled: Bool) {
+        let service = SMAppService.mainApp
+        defer { refreshStatus() }
+        do {
+            if enabled {
+                try service.register()
+            } else {
+                try service.unregister()
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
 
 private struct GlassSettingsPreview: View {
     let variant: LiquidGlassVariant

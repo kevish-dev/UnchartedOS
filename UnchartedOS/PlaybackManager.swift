@@ -84,8 +84,8 @@ final class PlaybackManager: ObservableObject {
     private func keepLargerCover(_ image: NSImage) {
         let pixels = image.representations.map { min($0.pixelsWide, $0.pixelsHigh) }.max() ?? 0
         if coverArtwork == nil || pixels > coverPixelSize {
-            coverArtwork = image
             coverPixelSize = pixels
+            coverArtwork = image
         }
     }
 
@@ -93,7 +93,7 @@ final class PlaybackManager: ObservableObject {
         artworkLookup?.cancel()
         artworkLookup = nil
         guard upgradesSpotifyArtwork, track?.bundleIdentifier == "com.spotify.client",
-              let title = track?.title, coverPixelSize < 2000 else { return }
+              let title = track?.title else { return }
         let expected = SpotifyArtwork.Track(title: title, album: track?.album)
 
         artworkLookup = Task { [weak self] in

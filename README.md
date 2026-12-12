@@ -39,9 +39,9 @@ open UnchartedOS.xcodeproj
 3. Select the **UnchartedOS** scheme and **My Mac**, then press **⌘R**.
 4. Start music in an app that publishes macOS Now Playing information, such as Apple Music or Spotify, then lock the screen with **Control–Command–Q**.
 
-Open **Settings** from the UnchartedOS menu bar icon. To choose a single external monitor or a combination of displays, select **Show player on → Selected displays → Choose displays…** and check the screens you want.
+Open **Settings** from the UnchartedOS menu bar icon. Turn on **Launch at login** to start UnchartedOS automatically when you sign in. To choose a single external monitor or a combination of displays, select **Show player on → Selected displays → Choose displays…** and check the screens you want.
 
-If lyrics feel late, set **Lyrics timing** to an earlier value. Higher-resolution Spotify artwork is optional and uses macOS Automation permission to read the current track from the Spotify desktop app.
+If lyrics feel late, set **Lyrics timing** to an earlier value. High-resolution Spotify artwork uses macOS Automation permission to identify the current track in the Spotify desktop app. You can turn it off in Settings.
 
 ## Tests
 
