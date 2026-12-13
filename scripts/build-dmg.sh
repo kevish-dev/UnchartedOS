@@ -25,6 +25,15 @@ codesign --verify --deep --strict "$app"
 ln -s /Applications "$stage_dir/Applications"
 cp "$repo_dir/LICENSE-Atoll" "$stage_dir/LICENSE-Atoll.txt"
 
+for package in swift-srp big-num swift-crypto swift-asn1; do
+  sources="$temp_dir/build/SourcePackages/checkouts/$package"
+  notices="$stage_dir/Third-Party Licenses/$package"
+  mkdir -p "$notices"
+  for file in "$sources"/LICENSE* "$sources"/NOTICE*; do
+    if [ -f "$file" ]; then cp "$file" "$notices/"; fi
+  done
+done
+
 version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")"
 name="UnchartedOS-$version-arm64-$(date +%Y%m%d-%H%M%S).dmg"
 dmg="$temp_dir/$name"

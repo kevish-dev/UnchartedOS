@@ -1,6 +1,5 @@
 import AVFAudio
 import CoreAudio
-import CryptoKit
 import Foundation
 import MediaRemoteAdapter
 import Network
@@ -43,12 +42,18 @@ final class ListeningSessionTests: XCTestCase {
         XCTAssertEqual(gap.count, 480)
     }
 
-    func testInvitationRoundTripsAndRejectsInvalidInput() {
-        let key = SymmetricKey(size: .bits256)
-        let invitation = ListeningInvite(address: "192.168.1.2", port: 4812, key: key)
-        XCTAssertEqual(ListeningInvite(invitation.text)?.text, invitation.text)
-        XCTAssertNil(ListeningInvite("192.168.1.2:0:" + invitation.text))
-        XCTAssertNil(ListeningInvite("192.168.1.2:4812:AA=="))
+    func testPairingCodePreservesLeadingZerosAndAcceptsPastedSpaces() {
+        XCTAssertEqual(ListeningPairing.digits(in: "  001 234  "), "001234")
+        XCTAssertEqual(ListeningPairing.digits(in: "AB-1234567"), "123456")
+        XCTAssertEqual(ListeningPairing.digits(in: "۱۲۳۴۵۶"), "")
+        let credentials = ListeningPairing.HostCredentials()
+        XCTAssertEqual(credentials.code.utf8.count, 6)
+        XCTAssertEqual(ListeningPairing.digits(in: credentials.code), credentials.code)
+        XCTAssertEqual(credentials.salt.count, ListeningPairing.saltSize)
+        XCTAssertNil(NearbyListeningMac(endpoint: .hostPort(host: "127.0.0.1", port: 4812)))
+        let host = NearbyListeningMac(endpoint: .service(name: "Studio Mac", type: ListeningPairing.serviceType,
+                                                          domain: "local.", interface: nil))
+        XCTAssertEqual(host?.name, "Studio Mac")
         XCTAssertNil(ListeningMessage.readTime(ListeningMessage.timeData(.infinity)))
     }
 
@@ -99,10 +104,59 @@ final class ListeningSessionTests: XCTestCase {
     }
 
     @MainActor
-    func testEncryptedFramesRoundTripOverTCP() async throws {
-        let key = SymmetricKey(size: .bits256)
+    func testBonjourFindsAndRemovesLiveHostAcrossListeningViews() async throws {
+        let host = ListeningSession(player: PlaybackManager())
+        let guest = ListeningSession(player: PlaybackManager())
+        let menu = UUID()
+        let settings = UUID()
+        let hostName = "UnchartedOS Test " + UUID().uuidString.prefix(8)
+        guest.startDiscovery(for: menu)
+        guest.startDiscovery(for: settings)
+        guest.stopDiscovery(for: settings)
+        host.host(advertisedName: hostName)
+        defer {
+            host.leave()
+            guest.stopDiscovery(for: menu)
+        }
+
+        try await waitForDiscovery("The guest did not find the live host") {
+            host.hostIsDiscoverable && host.pairingCode != nil && guest.nearbyMacs.contains {
+                $0.name == hostName
+            }
+        }
+        host.leave()
+        try await waitForDiscovery("The guest kept listing the stopped host") {
+            !guest.nearbyMacs.contains { $0.name == hostName }
+        }
+    }
+
+    @MainActor
+    private func waitForDiscovery(_ message: String, _ condition: () -> Bool,
+                                  file: StaticString = #filePath, line: UInt = #line) async throws {
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(8)
+        while !condition() && clock.now < deadline {
+            try await clock.sleep(for: .milliseconds(50))
+        }
+        XCTAssertTrue(condition(), message, file: file, line: line)
+    }
+
+    @MainActor
+    func testEncryptedFramesRoundTripAfterCorrectCode() async throws {
+        try await checkPairing(guestCode: "001234", expectingSuccess: true)
+    }
+
+    @MainActor
+    func testIncorrectCodeNeverEnablesPlayback() async throws {
+        try await checkPairing(guestCode: "001235", expectingSuccess: false)
+    }
+
+    @MainActor
+    private func checkPairing(guestCode: String, expectingSuccess: Bool) async throws {
+        let credentials = ListeningPairing.HostCredentials(code: "001234")
         let listener = try NWListener(using: .tcp)
-        let exchanged = expectation(description: "Both peers received the encrypted payloads")
+        let finished = expectation(description: expectingSuccess ? "The guest received encrypted audio"
+                                                                    : "The guest was rejected")
         let sent = Data([1, 2, 3, 4])
         let reply = Data([5, 6, 7])
         var host: ListeningConnection?
@@ -115,9 +169,11 @@ final class ListeningSessionTests: XCTestCase {
 
         listener.newConnectionHandler = { connection in
             Task { @MainActor in
-                let peer = ListeningConnection(connection, key: key, isHost: true)
+                let peer = ListeningConnection(connection, role: .host(credentials))
                 host = peer
+                peer.onReady = { XCTAssertTrue(expectingSuccess, "The host must reject a wrong code") }
                 peer.onMessage = { [weak peer] kind, data in
+                    XCTAssertTrue(expectingSuccess)
                     XCTAssertEqual(kind, .audio)
                     XCTAssertEqual(data, sent)
                     peer?.send(.pong, reply)
@@ -129,18 +185,27 @@ final class ListeningSessionTests: XCTestCase {
             guard case .ready = state, let port = listener?.port else { return }
             Task { @MainActor in
                 let client = ListeningConnection(NWConnection(host: "127.0.0.1", port: port, using: .tcp),
-                                                 key: key, isHost: false)
+                                                 role: .guest(guestCode))
                 guest = client
-                client.onReady = { [weak client] in client?.send(.audio, sent) }
+                client.onReady = { [weak client] in
+                    XCTAssertTrue(expectingSuccess, "The guest must reject a wrong code")
+                    if expectingSuccess { client?.send(.audio, sent) }
+                }
+                client.onClose = { reason in
+                    if !expectingSuccess {
+                        XCTAssertTrue(reason.contains("code"), reason)
+                        finished.fulfill()
+                    }
+                }
                 client.onMessage = { kind, data in
                     XCTAssertEqual(kind, .pong)
                     XCTAssertEqual(data, reply)
-                    exchanged.fulfill()
+                    if expectingSuccess { finished.fulfill() }
                 }
                 client.start()
             }
         }
         listener.start(queue: .main)
-        await fulfillment(of: [exchanged], timeout: 5)
+        await fulfillment(of: [finished], timeout: 8)
     }
 }

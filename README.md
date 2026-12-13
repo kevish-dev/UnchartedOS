@@ -47,12 +47,14 @@ If lyrics feel late, set **Lyrics timing** to an earlier value. Spotify cover ar
 
 Run the same build on both Macs over the same Wi-Fi or wired network. Start with built-in speakers when checking synchronization.
 
-1. On Mac A, open **Settings → Listen Together… → Host Audio Session** in UnchartedOS. Share the invitation privately with Mac B.
-2. Pause local audio on Mac B. Open **Settings → Listen Together…**, paste the invitation, and click **Join**. Allow local network access on both Macs and system audio recording on Mac A when prompted.
+1. On Mac A, click the UnchartedOS menu bar icon and choose **Host**. A six-digit code appears.
+2. Pause local audio on Mac B. Open the same menu bar panel, select Mac A under **Nearby Macs**, enter the code, and click **Join**. Allow local network access when prompted. Allow system audio recording on Mac A when you start sharing.
 3. On Mac A, play audio from Spotify Desktop, Spotify in a browser, YouTube, or another app. Listen Together shares the Mac’s system audio, including sounds from other apps.
-4. Listen for echo. The app compensates for each output’s reported latency. Start with **Guest speaker delay** at 0 ms, then adjust it in 1 ms steps if the speakers still sound slightly apart.
+4. Listen for echo. The app compensates for each output’s reported latency. On the guest Mac, open **Speaker delay** and start at 0 ms, then adjust it in 1 ms steps if the speakers still sound slightly apart.
 5. Switch apps, pause, and seek. For apps that publish macOS Now Playing, both lock screens can show the host’s track and use the host app’s available playback controls.
 6. End the session and confirm that Mac A returns to normal playback. If you switch audio devices during a session, start a new session to use those devices’ timing.
+
+If the host does not appear, allow UnchartedOS under **System Settings → Privacy & Security → Local Network** on both Macs, then use the refresh button next to **Nearby Macs**. If the host appears and pairing times out, check **System Settings → Network → Firewall → Options** on the host Mac and allow incoming connections for UnchartedOS.
 
 ## Build a DMG
 

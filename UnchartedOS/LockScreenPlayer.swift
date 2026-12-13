@@ -54,7 +54,7 @@ struct LockScreenPlayer: View {
     @State private var showsLyrics = false
     @AppStorage("expandedPlayerShowsLyrics") private var prefersLyrics = false
     @State private var transitionID = 0
-    @AppStorage("atollGlassVariant") private var glassVariant: LiquidGlassVariant = .defaultVariant
+    @AppStorage(LiquidGlassVariant.preferenceKey) private var glassVariant: LiquidGlassVariant = .defaultVariant
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
 

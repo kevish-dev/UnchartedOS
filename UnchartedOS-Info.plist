@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_unchartedos._tcp</string>
+    </array>
     <key>NSAudioCaptureUsageDescription</key>
     <string>UnchartedOS captures this Mac’s system audio to play it on both Macs during a listening session.</string>
 </dict>

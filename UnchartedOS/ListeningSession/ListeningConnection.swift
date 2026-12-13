@@ -2,6 +2,7 @@ import AVFAudio
 import CryptoKit
 import Foundation
 import Network
+import SRP
 
 nonisolated enum ListeningClock {
     static var now: Double { AVAudioTime.seconds(forHostTime: mach_absolute_time()) }
@@ -41,28 +42,31 @@ nonisolated enum ListeningMessage: UInt8 {
     }
 }
 
-nonisolated struct ListeningInvite {
-    let address: String
-    let port: NWEndpoint.Port
-    let key: SymmetricKey
+nonisolated enum ListeningPairing {
+    static let serviceType = "_unchartedos._tcp"
+    static let configuration = SRPConfiguration<SHA256>(.N2048)
+    static let identity = "UnchartedOS Listen Together"
+    static let magic = Data("UOSPAIR1".utf8)
+    static let saltSize = 32
+    static let proofSize = SHA256.Digest.byteCount
 
-    init(address: String, port: NWEndpoint.Port, key: SymmetricKey) {
-        self.address = address
-        self.port = port
-        self.key = key
+    struct HostCredentials {
+        let code: String
+        let salt: [UInt8]
+        let verifier: SRPKey
+
+        init(code: String = String(format: "%06d", Int.random(in: 0...999_999))) {
+            self.code = code
+            let value = SRPClient(configuration: ListeningPairing.configuration).generateSaltAndVerifier(
+                username: ListeningPairing.identity, password: code, saltLength: ListeningPairing.saltSize
+            )
+            salt = value.salt
+            verifier = value.verifier
+        }
     }
 
-    init?(_ invite: String) {
-        let fields = invite.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ":", maxSplits: 2)
-        guard fields.count == 3, IPv4Address(String(fields[0])) != nil,
-              let rawPort = UInt16(fields[1]), rawPort != 0, let port = NWEndpoint.Port(rawValue: rawPort),
-              let bytes = Data(base64Encoded: String(fields[2])), bytes.count == 32 else { return nil }
-        self.init(address: String(fields[0]), port: port, key: SymmetricKey(data: bytes))
-    }
-
-    var text: String {
-        let encodedKey = key.withUnsafeBytes { Data($0).base64EncodedString() }
-        return "\(address):\(port.rawValue):\(encodedKey)"
+    static func digits(in input: String) -> String {
+        String(input.utf8.filter { (48...57).contains($0) }.prefix(6).map { Character(UnicodeScalar($0)) })
     }
 }
 
@@ -71,8 +75,14 @@ final class ListeningConnection {
     private static let maximumFrame = 1_048_576
     private static let maximumPendingBytes = 1_500_000
     private let connection: NWConnection
-    private let sendingKey: SymmetricKey
-    private let receivingKey: SymmetricKey
+    enum Role {
+        case host(ListeningPairing.HostCredentials)
+        case guest(String)
+    }
+
+    private var role: Role?
+    private var sendingKey: SymmetricKey?
+    private var receivingKey: SymmetricKey?
     private var sent: UInt64 = 0
     private var received: UInt64 = 0
     private var pendingBytes = 0
@@ -81,16 +91,27 @@ final class ListeningConnection {
     var onMessage: ((ListeningMessage, Data) -> Void)?
     var onClose: ((String) -> Void)?
 
-    init(_ connection: NWConnection, key: SymmetricKey, isHost: Bool) {
+    init(_ connection: NWConnection, role: Role) {
         self.connection = connection
+        self.role = role
+    }
+
+    private func completePairing(sharedSecret: SRPKey) {
+        guard let role else { return }
+        let key = SymmetricKey(data: sharedSecret.bytes)
         let host = Self.derive(key, direction: "host")
         let guest = Self.derive(key, direction: "guest")
-        sendingKey = isHost ? host : guest
-        receivingKey = isHost ? guest : host
+        switch role {
+        case .host: (sendingKey, receivingKey) = (host, guest)
+        case .guest: (sendingKey, receivingKey) = (guest, host)
+        }
+        self.role = nil
+        receiveHeader()
+        onReady?()
     }
 
     private static func derive(_ key: SymmetricKey, direction: String) -> SymmetricKey {
-        HKDF<SHA256>.deriveKey(inputKeyMaterial: key, info: Data("UnchartedOS LAN audio v1 \(direction)".utf8),
+        HKDF<SHA256>.deriveKey(inputKeyMaterial: key, info: Data("UnchartedOS LAN audio v2 \(direction)".utf8),
                                outputByteCount: 32)
     }
 
@@ -100,8 +121,9 @@ final class ListeningConnection {
                 guard let self, !self.closed else { return }
                 switch state {
                 case .ready:
-                    self.receiveHeader()
-                    self.onReady?()
+                    self.beginPairing()
+                case .waiting where self.connection.currentPath?.unsatisfiedReason == .localNetworkDenied:
+                    self.fail("Allow UnchartedOS to access the local network in System Settings.")
                 case .failed(let error): self.fail(error.localizedDescription)
                 case .cancelled: self.fail("The connection closed.")
                 default: break
@@ -111,8 +133,95 @@ final class ListeningConnection {
         connection.start(queue: .main)
     }
 
+    private func beginPairing() {
+        guard let role else { return }
+        switch role {
+        case .host(let credentials): pairHost(credentials)
+        case .guest(let code): pairGuest(code)
+        }
+    }
+
+    private func pairHost(_ credentials: ListeningPairing.HostCredentials) {
+        let keySize = ListeningPairing.configuration.sizeN
+        receive(ListeningPairing.magic.count + keySize) { [weak self] hello in
+            guard let self else { return }
+            guard hello.starts(with: ListeningPairing.magic) else {
+                self.fail("Both Macs need the same Listen Together version.")
+                return
+            }
+            let clientKey = SRPKey(Data(hello.dropFirst(ListeningPairing.magic.count)), padding: keySize)
+            let server = SRPServer(configuration: ListeningPairing.configuration)
+            let keys = server.generateKeys(verifier: credentials.verifier)
+            do {
+                let secret = try server.calculateSharedSecret(clientPublicKey: clientKey, serverKeys: keys,
+                                                              verifier: credentials.verifier)
+                self.sendPairingFrame(Data(credentials.salt + keys.public.bytes))
+                self.receive(ListeningPairing.proofSize) { [weak self] proof in
+                    guard let self else { return }
+                    do {
+                        let confirmation = try server.verifyClientProof(
+                            proof: Array(proof), username: ListeningPairing.identity, salt: credentials.salt,
+                            clientPublicKey: clientKey, serverPublicKey: keys.public, sharedSecret: secret
+                        )
+                        self.sendPairingFrame(Data(confirmation))
+                        self.completePairing(sharedSecret: secret)
+                    } catch {
+                        // Send a fixed-length failure response so the guest can retry immediately.
+                        self.sendPairingFrame(Data(repeating: 0, count: ListeningPairing.proofSize)) { [weak self] in
+                            self?.fail("The guest entered an incorrect code.")
+                        }
+                    }
+                }
+            } catch {
+                self.fail("The guest sent an invalid pairing request.")
+            }
+        }
+    }
+
+    private func pairGuest(_ code: String) {
+        let keySize = ListeningPairing.configuration.sizeN
+        let client = SRPClient(configuration: ListeningPairing.configuration)
+        let keys = client.generateKeys()
+        sendPairingFrame(ListeningPairing.magic + Data(keys.public.bytes))
+        receive(ListeningPairing.saltSize + keySize) { [weak self] challenge in
+            guard let self else { return }
+            let salt = Array(challenge.prefix(ListeningPairing.saltSize))
+            let hostKey = SRPKey(Data(challenge.dropFirst(ListeningPairing.saltSize)), padding: keySize)
+            do {
+                let secret = try client.calculateSharedSecret(username: ListeningPairing.identity, password: code,
+                                                              salt: salt, clientKeys: keys, serverPublicKey: hostKey)
+                let proof = client.calculateClientProof(username: ListeningPairing.identity, salt: salt,
+                                                        clientPublicKey: keys.public, serverPublicKey: hostKey,
+                                                        sharedSecret: secret)
+                self.sendPairingFrame(Data(proof))
+                self.receive(ListeningPairing.proofSize) { [weak self] confirmation in
+                    guard let self else { return }
+                    do {
+                        try client.verifyServerProof(serverProof: Array(confirmation), clientProof: proof,
+                                                     clientPublicKey: keys.public, sharedSecret: secret)
+                        self.completePairing(sharedSecret: secret)
+                    } catch {
+                        self.fail("The code didn’t match. Check the host Mac and try again.")
+                    }
+                }
+            } catch {
+                self.fail("The host sent an invalid pairing response.")
+            }
+        }
+    }
+
+    private func sendPairingFrame(_ bytes: Data, onSent: (@MainActor () -> Void)? = nil) {
+        connection.send(content: bytes, completion: .contentProcessed { [weak self] error in
+            Task { @MainActor [weak self] in
+                guard let self, !self.closed else { return }
+                if let error { self.fail(error.localizedDescription) }
+                else { onSent?() }
+            }
+        })
+    }
+
     func send(_ kind: ListeningMessage, _ body: Data) {
-        guard !closed else { return }
+        guard !closed, let sendingKey else { return }
         var plaintext = Data([kind.rawValue])
         plaintext.append(body)
         guard let sealed = try? AES.GCM.seal(plaintext, using: sendingKey, authenticating: Self.sequence(sent)),
@@ -162,11 +271,12 @@ final class ListeningConnection {
             }
             self.receive(length) { [weak self] sealed in
                 guard let self else { return }
-                guard let box = try? AES.GCM.SealedBox(combined: sealed),
-                      let message = try? AES.GCM.open(box, using: self.receivingKey,
+                guard let receivingKey = self.receivingKey,
+                      let box = try? AES.GCM.SealedBox(combined: sealed),
+                      let message = try? AES.GCM.open(box, using: receivingKey,
                                                      authenticating: Self.sequence(self.received)),
                       let first = message.first, let kind = ListeningMessage(rawValue: first) else {
-                    self.fail("The invitation did not authenticate this device.")
+                    self.fail("The other Mac sent a message that could not be authenticated.")
                     return
                 }
                 self.received += 1

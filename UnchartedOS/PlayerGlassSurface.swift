@@ -140,6 +140,7 @@ public enum LiquidGlassVariant: Int, CaseIterable, Identifiable, Sendable {
 
     public var id: Int { rawValue }
 
+    static let preferenceKey = "atollGlassVariant"
     public static let supportedRange = 0...19
 
     public static var defaultVariant: LiquidGlassVariant { .v11 }

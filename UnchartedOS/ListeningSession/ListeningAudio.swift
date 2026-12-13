@@ -232,7 +232,8 @@ nonisolated final class ListeningOutput {
         presentationLatency = latency.isFinite ? min(1, max(0, latency)) : 0
     }
 
-    func write(_ data: Data, audibleAt time: Double) {
+    @discardableResult
+    func write(_ data: Data, audibleAt time: Double) -> Bool {
         ring.write(data, at: time - presentationLatency)
     }
     func stop() { engine.stop() }
@@ -252,11 +253,12 @@ nonisolated final class ListeningAudioRing: @unchecked Sendable {
         right = Array(repeating: 0, count: capacity)
     }
 
-    func write(_ data: Data, at time: Double) {
+    @discardableResult
+    func write(_ data: Data, at time: Double) -> Bool {
         let frames = data.count / ListeningPCM.bytesPerFrame
         let delay = time - ListeningClock.now
         guard (1...ListeningPCM.maximumFrames).contains(frames), data.count % ListeningPCM.bytesPerFrame == 0,
-              (-0.1...1.5).contains(delay) else { return }
+              (-0.1...1.5).contains(delay) else { return false }
         let first = Int64((time * ListeningPCM.sampleRate).rounded())
         lock.lock()
         defer { lock.unlock() }
@@ -287,6 +289,7 @@ nonisolated final class ListeningAudioRing: @unchecked Sendable {
                 right[index] = r + (rNext - r) * fraction
             }
         }
+        return true
     }
 
     func render(timestamp: AudioTimeStamp, frames: Int, output: UnsafeMutablePointer<AudioBufferList>) {
