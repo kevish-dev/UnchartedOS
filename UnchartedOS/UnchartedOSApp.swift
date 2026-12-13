@@ -17,11 +17,18 @@ struct UnchartedOSApp: App {
         Settings {
             PlayerSettings(player: player)
         }
+
+        Window("Listen Together", id: "listen-together") {
+            ListeningSettings(session: player.listeningSession)
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
     }
 }
 
 private struct PlayerSettings: View {
     @ObservedObject var player: LockScreenController
+    @Environment(\.openWindow) private var openWindow
     @State private var choosingDisplays = false
     @AppStorage("atollGlassVariant") private var glassVariant: LiquidGlassVariant = .defaultVariant
     @AppStorage(LyricsEffect.preference) private var lyricsEffect: LyricsEffect = .stack
@@ -30,6 +37,7 @@ private struct PlayerSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             LaunchAtLoginSetting()
+            Button("Listen Together…") { openWindow(id: "listen-together") }
             Toggle("Show music on the lock screen", isOn: $player.isEnabled)
             Toggle("Keep display awake on the lock screen", isOn: $player.keepsDisplayAwake)
                 .disabled(!player.isEnabled)

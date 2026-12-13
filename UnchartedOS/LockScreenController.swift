@@ -89,6 +89,7 @@ final class LockScreenController: NSObject, NSApplicationDelegate, ObservableObj
     }
 
     private let manager = PlaybackManager()
+    private(set) lazy var listeningSession = ListeningSession(player: manager)
     private let lyricsService = LyricsService()
     private var displaySleepAssertion: IOPMAssertionID?
     private var panels: [String: DisplayPanel] = [:]
@@ -113,6 +114,7 @@ final class LockScreenController: NSObject, NSApplicationDelegate, ObservableObj
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        listeningSession.leave()
         setDisplayAwake(false)
         DistributedNotificationCenter.default().removeObserver(self)
         NotificationCenter.default.removeObserver(self)

@@ -43,6 +43,27 @@ Open **Settings** from the UnchartedOS menu bar icon. Turn on **Launch at login*
 
 If lyrics feel late, set **Lyrics timing** to an earlier value. Spotify cover artwork uses macOS Automation to identify the current track in the Spotify desktop app or Spotify’s Chrome app. For the Chrome app, enable **View → Developer → Allow JavaScript from Apple Events** in Chrome. UnchartedOS requests the 640 × 640 Spotify cover.
 
+## Listen Together
+
+Run the same build on both Macs over the same Wi-Fi or wired network. Start with built-in speakers when checking synchronization.
+
+1. On Mac A, open **Settings → Listen Together… → Host Audio Session** in UnchartedOS. Share the invitation privately with Mac B.
+2. Pause local audio on Mac B. Open **Settings → Listen Together…**, paste the invitation, and click **Join**. Allow local network access on both Macs and system audio recording on Mac A when prompted.
+3. On Mac A, play audio from Spotify Desktop, Spotify in a browser, YouTube, or another app. Listen Together shares the Mac’s system audio, including sounds from other apps.
+4. Listen for echo. The app compensates for each output’s reported latency. Start with **Guest speaker delay** at 0 ms, then adjust it in 1 ms steps if the speakers still sound slightly apart.
+5. Switch apps, pause, and seek. For apps that publish macOS Now Playing, both lock screens can show the host’s track and use the host app’s available playback controls.
+6. End the session and confirm that Mac A returns to normal playback. If you switch audio devices during a session, start a new session to use those devices’ timing.
+
+## Build a DMG
+
+From the repository root, run the [DMG build script](scripts/build-dmg.sh).
+
+```sh
+./scripts/build-dmg.sh
+```
+
+The script builds the current checkout in Release mode, verifies the disk image, and reveals it in Downloads. The DMG is an Apple silicon build signed for local testing. Update the app target’s **Version** in Xcode to change the version in the filename.
+
 ## Tests
 
 Run **Product → Test** in Xcode, or run the unit tests from the repository root.

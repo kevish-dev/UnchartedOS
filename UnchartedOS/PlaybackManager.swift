@@ -13,6 +13,9 @@ final class PlaybackManager: ObservableObject {
     private let controller = MediaController()
     private var artworkLookup: Task<Void, Never>?
     private var pendingTrackClear: Task<Void, Never>?
+    private var listeningControls: ((ListeningCommand) -> Void)?
+    private var localTrack: TrackInfo.Payload?
+    var listeningOutputDelay: TimeInterval = 0
     var upgradesSpotifyArtwork = false {
         didSet {
             guard oldValue != upgradesSpotifyArtwork, spotifySource(for: track) != nil else { return }
@@ -45,6 +48,10 @@ final class PlaybackManager: ObservableObject {
     }
 
     func update(_ payload: TrackInfo.Payload?) {
+        if listeningControls != nil {
+            localTrack = payload
+            return
+        }
         guard let payload else {
             // Some players briefly clear Now Playing between tracks.
             guard track != nil, pendingTrackClear == nil else { return }
@@ -76,7 +83,7 @@ final class PlaybackManager: ObservableObject {
             keepLargerCover(artwork)
         }
         let now = ProcessInfo.processInfo.systemUptime
-        let previousPosition = changedTrack ? 0 : position(at: now)
+        let previousPosition = changedTrack ? 0 : rawPosition(at: now)
         if let reported = payload?.elapsedTimeMicros, reported.isFinite {
             let timestamp = payload?.timestampEpochMicros.flatMap { $0.isFinite && $0 > 0 ? $0 / 1_000_000 : nil }
             let sampleAge = timestamp.map { max(0, Date().timeIntervalSince1970 - $0) } ?? 0
@@ -101,7 +108,7 @@ final class PlaybackManager: ObservableObject {
     private func refreshSpotifyArtwork() {
         artworkLookup?.cancel()
         artworkLookup = nil
-        guard upgradesSpotifyArtwork, let source = spotifySource(for: track),
+        guard listeningControls == nil, upgradesSpotifyArtwork, let source = spotifySource(for: track),
               let title = track?.title else { return }
         let expected = SpotifyArtwork.Track(title: title, artist: track?.artist, album: track?.album)
 
@@ -116,19 +123,68 @@ final class PlaybackManager: ObservableObject {
         SpotifyArtwork.Source(bundleIdentifier: payload?.bundleIdentifier, applicationName: payload?.applicationName)
     }
 
+    func beginListeningGuest(controls: @escaping (ListeningCommand) -> Void) {
+        localTrack = track
+        listeningControls = controls
+        pendingTrackClear?.cancel()
+        pendingTrackClear = nil
+        apply(nil)
+    }
+
+    func endListeningGuest() {
+        listeningControls = nil
+        apply(localTrack)
+        localTrack = nil
+    }
+
+    func applyListeningTrack(_ snapshot: ListeningTrack, hostNow: Double) {
+        guard listeningControls != nil else { return }
+        guard let title = snapshot.title else {
+            if track != nil { apply(nil) }
+            return
+        }
+        let rate = snapshot.playbackRate.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 1
+        let advance = snapshot.isPlaying ? max(0, hostNow - snapshot.hostTime) * rate : 0
+        let payload = TrackInfo.Payload(
+            title: title, artist: snapshot.artist, album: snapshot.album,
+            isPlaying: snapshot.isPlaying, durationMicros: max(0, snapshot.duration) * 1_000_000,
+            elapsedTimeMicros: max(0, snapshot.position + advance) * 1_000_000,
+            applicationName: snapshot.applicationName, bundleIdentifier: snapshot.bundleIdentifier, playbackRate: rate
+        )
+        apply(payload)
+        if let data = snapshot.artwork, let image = NSImage(data: data) { keepLargerCover(image) }
+    }
+
     func position(at uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) -> TimeInterval {
+        max(0, rawPosition(at: uptime) - listeningOutputDelay * (track?.playbackRate ?? 1))
+    }
+
+    private func rawPosition(at uptime: TimeInterval) -> TimeInterval {
         let advance = isPlaying ? max(0, uptime - updatedAt) * (track?.playbackRate ?? 1) : 0
         let position = max(0, elapsed + advance)
         return duration > 0 ? min(position, duration) : position
     }
 
     func seek(to seconds: TimeInterval) {
+        guard seconds.isFinite else { return }
+        if let listeningControls {
+            listeningControls(.seek(seconds))
+            return
+        }
         elapsed = min(max(0, seconds), duration)
         updatedAt = ProcessInfo.processInfo.systemUptime
         controller.setTime(seconds: elapsed)
     }
 
-    func togglePlayPause() { controller.togglePlayPause() }
-    func nextTrack() { controller.nextTrack() }
-    func previousTrack() { controller.previousTrack() }
+    func togglePlayPause() {
+        if let listeningControls { listeningControls(.playPause) } else { controller.togglePlayPause() }
+    }
+
+    func nextTrack() {
+        if let listeningControls { listeningControls(.next) } else { controller.nextTrack() }
+    }
+
+    func previousTrack() {
+        if let listeningControls { listeningControls(.previous) } else { controller.previousTrack() }
+    }
 }
