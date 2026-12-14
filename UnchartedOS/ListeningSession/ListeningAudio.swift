@@ -1,6 +1,7 @@
 import AVFAudio
 import CoreAudio
 import Foundation
+import Synchronization
 
 nonisolated enum ListeningAudioError: LocalizedError {
     case outputUnavailable
@@ -25,11 +26,19 @@ nonisolated enum ListeningAudioError: LocalizedError {
 nonisolated enum ListeningPCM {
     static let sampleRate = 48_000.0
     static let bytesPerFrame = MemoryLayout<Float>.size * 2
-    static let leadTime = 0.25
+    static let streamingHeadroom = 0.35
+    static let lateJoinOutputReserve = 0.15
+    static let minimumLateJoinHeadroom = 0.15
     static let maximumFrames = 16_384
 }
 
-nonisolated final class SystemAudioTap {
+@MainActor
+protocol ListeningAudioCapture {
+    func start() throws
+    func stop()
+}
+
+nonisolated final class SystemAudioTap: ListeningAudioCapture {
     private var tap = AudioObjectID(kAudioObjectUnknown)
     private var device = AudioObjectID(kAudioObjectUnknown)
     private var ioProc: AudioDeviceIOProcID?
@@ -97,7 +106,7 @@ nonisolated final class SystemAudioTap {
         started = true
     }
 
-    func stop() {
+    nonisolated func stop() {
         if let ioProc {
             if started { AudioDeviceStop(device, ioProc) }
             AudioDeviceDestroyIOProcID(device, ioProc)
@@ -209,12 +218,20 @@ private nonisolated final class AudioTapConverter: @unchecked Sendable {
     }
 }
 
-nonisolated final class ListeningOutput {
+@MainActor
+protocol ListeningAudioOutput: AnyObject {
+    var configurationObject: AnyObject { get }
+    var presentationLatency: Double { get }
+    @discardableResult func write(_ data: Data, audibleAt time: Double) -> Bool
+    func stop()
+}
+
+nonisolated final class ListeningOutput: ListeningAudioOutput {
     private let engine = AVAudioEngine()
     private let ring = ListeningAudioRing()
     let presentationLatency: Double
 
-    var configurationObject: AVAudioEngine { engine }
+    var configurationObject: AnyObject { engine }
 
     init() throws {
         guard let format = AVAudioFormat(standardFormatWithSampleRate: ListeningPCM.sampleRate,
@@ -240,17 +257,23 @@ nonisolated final class ListeningOutput {
 }
 
 nonisolated final class ListeningAudioRing: @unchecked Sendable {
-    private let lock = NSLock()
+    private let writeLock = NSLock()
     private let capacity = Int(ListeningPCM.sampleRate * 2)
-    private var stamps: [Int64]
-    private var left: [Float]
-    private var right: [Float]
+    // Publish the frame number and both samples together so the render thread
+    // can read buffered audio even while a new packet is being written.
+    private let frames: UnsafeMutablePointer<Atomic<UInt128>>
     private var schedule = ListeningAudioSchedule()
 
     init() {
-        stamps = Array(repeating: -1, count: capacity)
-        left = Array(repeating: 0, count: capacity)
-        right = Array(repeating: 0, count: capacity)
+        frames = .allocate(capacity: capacity)
+        for index in 0..<capacity {
+            frames.advanced(by: index).initialize(to: Atomic(.max))
+        }
+    }
+
+    deinit {
+        frames.deinitialize(count: capacity)
+        frames.deallocate()
     }
 
     @discardableResult
@@ -260,33 +283,34 @@ nonisolated final class ListeningAudioRing: @unchecked Sendable {
         guard (1...ListeningPCM.maximumFrames).contains(frames), data.count % ListeningPCM.bytesPerFrame == 0,
               (-0.1...1.5).contains(delay) else { return false }
         let first = Int64((time * ListeningPCM.sampleRate).rounded())
-        lock.lock()
-        defer { lock.unlock() }
+        writeLock.lock()
+        defer { writeLock.unlock() }
         let packet = schedule.place(frame: first, count: frames)
         data.withUnsafeBytes { bytes in
-            let channelSize = MemoryLayout<Float>.size
             for frame in 0..<packet.count {
+                let samples: UInt64
+                if packet.count == frames {
+                    samples = bytes.loadUnaligned(fromByteOffset: frame * ListeningPCM.bytesPerFrame, as: UInt64.self)
+                } else {
+                    let source = Double(frame) * Double(frames - 1) / Double(max(1, packet.count - 1))
+                    let lower = Int(source)
+                    let upper = min(frames - 1, lower + 1)
+                    let fraction = Float(source - Double(lower))
+                    let before = lower * ListeningPCM.bytesPerFrame
+                    let after = upper * ListeningPCM.bytesPerFrame
+                    let channelSize = MemoryLayout<Float>.size
+                    let l = bytes.loadUnaligned(fromByteOffset: before, as: Float.self)
+                    let r = bytes.loadUnaligned(fromByteOffset: before + channelSize, as: Float.self)
+                    let lNext = bytes.loadUnaligned(fromByteOffset: after, as: Float.self)
+                    let rNext = bytes.loadUnaligned(fromByteOffset: after + channelSize, as: Float.self)
+                    let left = l + (lNext - l) * fraction
+                    let right = r + (rNext - r) * fraction
+                    samples = UInt64(left.bitPattern) | (UInt64(right.bitPattern) << 32)
+                }
                 let stamp = packet.first + Int64(frame)
                 let index = Int(stamp % Int64(capacity))
-                stamps[index] = stamp
-                if packet.count == frames {
-                    let offset = frame * ListeningPCM.bytesPerFrame
-                    left[index] = bytes.loadUnaligned(fromByteOffset: offset, as: Float.self)
-                    right[index] = bytes.loadUnaligned(fromByteOffset: offset + channelSize, as: Float.self)
-                    continue
-                }
-                let source = Double(frame) * Double(frames - 1) / Double(max(1, packet.count - 1))
-                let lower = Int(source)
-                let upper = min(frames - 1, lower + 1)
-                let fraction = Float(source - Double(lower))
-                let before = lower * ListeningPCM.bytesPerFrame
-                let after = upper * ListeningPCM.bytesPerFrame
-                let l = bytes.loadUnaligned(fromByteOffset: before, as: Float.self)
-                let r = bytes.loadUnaligned(fromByteOffset: before + channelSize, as: Float.self)
-                let lNext = bytes.loadUnaligned(fromByteOffset: after, as: Float.self)
-                let rNext = bytes.loadUnaligned(fromByteOffset: after + channelSize, as: Float.self)
-                left[index] = l + (lNext - l) * fraction
-                right[index] = r + (rNext - r) * fraction
+                let sample = (UInt128(UInt64(stamp)) << 64) | UInt128(samples)
+                self.frames[index].store(sample, ordering: .relaxed)
             }
         }
         return true
@@ -301,15 +325,15 @@ nonisolated final class ListeningAudioRing: @unchecked Sendable {
               let r = buffers[1].mData?.assumingMemoryBound(to: Float.self),
               frames <= Int(buffers[0].mDataByteSize) / MemoryLayout<Float>.size,
               frames <= Int(buffers[1].mDataByteSize) / MemoryLayout<Float>.size,
-              timestamp.mFlags.contains(.hostTimeValid), lock.try() else { return }
-        defer { lock.unlock() }
+              timestamp.mFlags.contains(.hostTimeValid) else { return }
         let first = Int64((AVAudioTime.seconds(forHostTime: timestamp.mHostTime) * ListeningPCM.sampleRate).rounded())
         for frame in 0..<frames {
             let stamp = first + Int64(frame)
             let index = Int(stamp % Int64(capacity))
-            if stamps[index] == stamp {
-                l[frame] = left[index]
-                r[frame] = right[index]
+            let sample = self.frames[index].load(ordering: .relaxed)
+            if UInt64(truncatingIfNeeded: sample >> 64) == UInt64(stamp) {
+                l[frame] = Float(bitPattern: UInt32(truncatingIfNeeded: sample))
+                r[frame] = Float(bitPattern: UInt32(truncatingIfNeeded: sample >> 32))
             }
         }
     }

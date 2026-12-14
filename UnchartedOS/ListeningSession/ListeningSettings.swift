@@ -14,7 +14,7 @@ struct ListeningSettings: View {
     private var page: Page {
         switch session.mode {
         case .idle: selectedMac == nil ? .nearby : .code
-        case .hosting: session.audioPhase == nil ? .hosting : .listening
+        case .hosting: .hosting
         case .joining: session.audioPhase == .waiting || session.audioPhase == .streaming ? .listening : .syncing
         }
     }
@@ -140,7 +140,16 @@ struct ListeningSettings: View {
 
     private var hostCode: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Hosting", systemImage: "hifispeaker.2").font(.headline)
+            HStack {
+                Label("Hosting", systemImage: "hifispeaker.2").font(.headline)
+                Spacer()
+                Text("\(session.guestCount)/\(ListeningSession.maximumGuests) guests")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            if session.audioPhase == .streaming {
+                ListeningNowPlaying(player: session.nowPlaying).transition(pageTransition)
+            }
             if let code = session.pairingCode {
                 VStack(spacing: 4) {
                     Text("Pairing code").font(.caption).foregroundStyle(.secondary)
@@ -158,6 +167,7 @@ struct ListeningSettings: View {
             }
             Button("Stop Hosting", action: leave).buttonStyle(.glass)
         }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: session.audioPhase)
     }
 
     private var currentSession: some View {
@@ -179,13 +189,9 @@ struct ListeningSettings: View {
             }
             if let host = session.guestHostName {
                 message("Host · \(host)")
-            } else if session.mode == .hosting {
-                Label("Guest connected", systemImage: "checkmark.circle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
             if session.audioPhase == .waiting, let status = session.status { message(status) }
-            if session.mode == .joining, session.audioPhase == .waiting || session.audioPhase == .streaming {
+            if session.audioPhase == .waiting || session.audioPhase == .streaming {
                 DisclosureGroup("Speaker delay") {
                     Stepper(value: $session.guestDelayMilliseconds, in: -150...150, step: 1) {
                         Text("\(session.guestDelayMilliseconds) ms").monospacedDigit()
@@ -195,8 +201,7 @@ struct ListeningSettings: View {
                 }
                 .font(.caption)
             }
-            Button(session.mode == .hosting ? "End Session" : (page == .syncing ? "Cancel" : "Leave Session"),
-                   action: leave)
+            Button(page == .syncing ? "Cancel" : "Leave Session", action: leave)
                 .buttonStyle(.glass)
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: session.audioPhase)

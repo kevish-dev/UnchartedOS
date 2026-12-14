@@ -29,7 +29,7 @@ private enum SettingsSection: String, CaseIterable, Identifiable {
 
     var searchTerms: [String] {
         switch self {
-        case .general: ["launch at login", "startup"]
+        case .general: ["launch at login", "startup", "version"]
         case .lockScreen: ["show music", "keep display awake", "show player on", "selected displays", "monitor"]
         case .appearance: ["player glass variant", "liquid glass"]
         case .lyrics: ["lyrics effect", "lyrics timing", "sync", "preview"]
@@ -160,6 +160,10 @@ struct PlayerSettings: View {
         case .general:
             SettingsGroup {
                 LaunchAtLoginSetting()
+                if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                    Divider()
+                    LabeledContent("Version", value: version)
+                }
             }
         case .lockScreen:
             lockScreenPane

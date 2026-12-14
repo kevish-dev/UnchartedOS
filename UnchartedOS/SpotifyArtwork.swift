@@ -4,13 +4,13 @@ import ImageIO
 /// Resolves the current Spotify track and downloads its 640 × 640 album cover.
 nonisolated enum SpotifyArtwork {
     enum Source: Sendable {
-        case desktop, chromeApp
+        case desktop, browser(YouTubeArtwork.Browser)
 
         init?(bundleIdentifier: String?, applicationName: String?) {
             if bundleIdentifier == "com.spotify.client" {
                 self = .desktop
             } else if bundleIdentifier?.hasPrefix("com.google.Chrome.app.") == true, applicationName == "Spotify" {
-                self = .chromeApp
+                self = .browser(.chrome)
             } else {
                 return nil
             }
@@ -34,7 +34,7 @@ nonisolated enum SpotifyArtwork {
         let url = await Task.detached {
             switch source {
             case .desktop: desktopArtwork(for: expected)
-            case .chromeApp: chromeArtwork(for: expected)
+            case .browser(let browser): browserArtwork(for: expected, browser: browser)
             }
         }.value
         guard let url, !Task.isCancelled else { return nil }
@@ -52,31 +52,33 @@ nonisolated enum SpotifyArtwork {
             end tell
         end timeout
         """
-        guard let output = run(script)?.components(separatedBy: "\u{1F}"),
+        guard let output = ArtworkAppleScript.run(script)?.components(separatedBy: "\u{1F}"),
               output.count == 3, output[0].caseInsensitiveCompare(expected.title) == .orderedSame,
               matches(expected.album, output[1]) else { return nil }
         return URL(string: output[2])
     }
 
-    private static func chromeArtwork(for expected: Track) -> URL? {
+    private static func browserArtwork(for expected: Track, browser: YouTubeArtwork.Browser) -> URL? {
         let script = """
         with timeout of 5 seconds
-            if application id "com.google.Chrome" is not running then return ""
+            if application id "\(browser.rawValue)" is not running then return ""
             set output to ""
-            tell application id "com.google.Chrome"
+            tell application id "\(browser.rawValue)"
                 repeat with browserWindow in windows
                     repeat with browserTab in tabs of browserWindow
-                        if URL of browserTab starts with "https://open.spotify.com/" then
-                            set entry to execute browserTab javascript "JSON.stringify(navigator.mediaSession.metadata && {title:navigator.mediaSession.metadata.title,artist:navigator.mediaSession.metadata.artist,album:navigator.mediaSession.metadata.album,artwork:navigator.mediaSession.metadata.artwork.map(image=>image.src)})"
-                            set output to output & entry & linefeed
-                        end if
+                        try
+                            if URL of browserTab starts with "https://open.spotify.com/" then
+                                set entry to execute browserTab javascript "JSON.stringify(navigator.mediaSession.metadata && {title:navigator.mediaSession.metadata.title,artist:navigator.mediaSession.metadata.artist,album:navigator.mediaSession.metadata.album,artwork:navigator.mediaSession.metadata.artwork.map(image=>image.src)})"
+                                set output to output & entry & linefeed
+                            end if
+                        end try
                     end repeat
                 end repeat
             end tell
             return output
         end timeout
         """
-        guard let output = run(script) else { return nil }
+        guard let output = ArtworkAppleScript.run(script) else { return nil }
         return output.split(whereSeparator: \.isNewline).lazy.compactMap { line in
             guard let metadata = try? JSONDecoder().decode(BrowserMetadata.self, from: Data(line.utf8)),
                   metadata.title.caseInsensitiveCompare(expected.title) == .orderedSame,
@@ -113,19 +115,5 @@ nonisolated enum SpotifyArtwork {
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return data
-    }
-
-    private static func run(_ script: String) -> String? {
-        let output = Pipe()
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        process.arguments = ["-e", script]
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { return nil }
-        let bytes = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0, let value = String(data: bytes, encoding: .utf8) else { return nil }
-        return value.trimmingCharacters(in: .newlines)
     }
 }

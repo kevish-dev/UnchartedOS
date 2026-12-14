@@ -13,6 +13,40 @@ import XCTest
 
 final class UnchartedOSTests: XCTestCase {
 
+    func testYouTubeArtworkIdentifiesTheExactVideo() throws {
+        let watch = try XCTUnwrap(URL(string: "https://www.youtube.com/watch?v=4ZZ5oRgF5qw&t=60"))
+        let short = try XCTUnwrap(URL(string: "https://www.youtube.com/shorts/4ZZ5oRgF5qw"))
+        let share = try XCTUnwrap(URL(string: "https://youtu.be/4ZZ5oRgF5qw?si=abc"))
+        let unrelated = try XCTUnwrap(URL(string: "https://www.youtube.com/watch?v=jNQXAC9IVRw"))
+        let unknownSite = try XCTUnwrap(URL(string: "https://youtube.com.example.org/watch?v=4ZZ5oRgF5qw"))
+
+        for url in [watch, short, share] { XCTAssertEqual(YouTubeArtwork.videoID(from: url), "4ZZ5oRgF5qw") }
+        XCTAssertNil(YouTubeArtwork.videoID(from: unknownSite))
+        XCTAssertFalse(YouTubeArtwork.isVideoID("../../cover"))
+        XCTAssertEqual(YouTubeArtwork.matchingVideo(title: "Current video", tabs: [
+            (unrelated, "Other video - YouTube"), (watch, "Current video - YouTube"), (share, "Current video")
+        ]), "4ZZ5oRgF5qw")
+        XCTAssertNil(YouTubeArtwork.matchingVideo(title: "Current video", tabs: [
+            (unrelated, "Current video - YouTube"), (watch, "Current video - YouTube")
+        ]))
+    }
+
+    func testBraveWebAppAndBrowserTitlesResolveYouTubeArtwork() throws {
+        let stable = YouTubeArtwork.Browser(bundleIdentifier: "com.brave.Browser.app.video", applicationName: "YouTube")
+        let beta = YouTubeArtwork.Browser(bundleIdentifier: "com.brave.Browser.beta.app.video", applicationName: nil)
+        XCTAssertEqual(stable, .brave)
+        XCTAssertEqual(beta, .braveBeta)
+        XCTAssertEqual(YouTubeArtwork.Browser(bundleIdentifier: nil, applicationName: "Brave Browser"), .brave)
+        XCTAssertNil(YouTubeArtwork.Browser(bundleIdentifier: "com.brave.Browser.helper", applicationName: "Brave Browser"))
+
+        let watch = try XCTUnwrap(URL(string: "https://www.youtube.com/watch?v=4ZZ5oRgF5qw"))
+        let other = try XCTUnwrap(URL(string: "https://www.youtube.com/watch?v=jNQXAC9IVRw"))
+        XCTAssertEqual(YouTubeArtwork.matchingVideo(title: "Current video", tabs: [
+            (other, "Similar Current video — YouTube - Brave Browser"),
+            (watch, "Current video — YouTube - Brave Browser")
+        ]), "4ZZ5oRgF5qw")
+    }
+
     @MainActor
     func testPlayerFitsLaptopAndExternalDisplays() {
         let laptop = CGRect(x: 0, y: 0, width: 1512, height: 982)

@@ -45,14 +45,14 @@ If lyrics feel late, set **Lyrics timing** to an earlier value. Spotify cover ar
 
 ## Listen Together
 
-Run the same build on both Macs over the same Wi-Fi or wired network. Start with built-in speakers when checking synchronization.
+Run the same build on all participating Macs over the same Wi-Fi or wired network. One host can share audio with up to eight guest Macs. Start with built-in speakers when checking synchronization.
 
-1. On Mac A, click the UnchartedOS menu bar icon and choose **Host**. A six-digit code appears.
-2. Pause local audio on Mac B. Open the same menu bar panel, select Mac A under **Nearby Macs**, enter the code, and click **Join**. Allow local network access when prompted. Allow system audio recording on Mac A when you start sharing.
+1. On Mac A, click the UnchartedOS menu bar icon and choose **Host**. A six-digit code appears and stays on the host panel as guests join.
+2. Pause local audio on each guest Mac. Open the same menu bar panel, select Mac A under **Nearby Macs**, enter the host’s code, and click **Join**. Allow local network access when prompted. Allow system audio recording on Mac A when you start sharing.
 3. On Mac A, play audio from Spotify Desktop, Spotify in a browser, YouTube, or another app. Listen Together shares the Mac’s system audio, including sounds from other apps.
-4. Listen for echo. The app compensates for each output’s reported latency. On the guest Mac, open **Speaker delay** and start at 0 ms, then adjust it in 1 ms steps if the speakers still sound slightly apart.
-5. Switch apps, pause, and seek. For apps that publish macOS Now Playing, both lock screens can show the host’s track and use the host app’s available playback controls.
-6. End the session and confirm that Mac A returns to normal playback. If you switch audio devices during a session, start a new session to use those devices’ timing.
+4. Listen for echo. The app compensates for each output’s reported latency. On any guest Mac that sounds early or late, open **Speaker delay** and start at 0 ms, then adjust it in 1 ms steps if the speakers still sound slightly apart.
+5. Switch apps, pause, and seek. For apps that publish macOS Now Playing, guest lock screens can show the host’s track and use the host app’s available playback controls.
+6. Guests can leave independently. **Stop Hosting** ends the session for everyone. If you switch audio devices during a session, start a new session to use those devices’ timing.
 
 If the host does not appear, allow UnchartedOS under **System Settings → Privacy & Security → Local Network** on both Macs, then use the refresh button next to **Nearby Macs**. If the host appears and pairing times out, check **System Settings → Network → Firewall → Options** on the host Mac and allow incoming connections for UnchartedOS.
 

@@ -437,7 +437,7 @@
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_FILE = "UnchartedOS-Info.plist";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "UnchartedOS discovers nearby Macs and connects them to your listening session.";
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "UnchartedOS reads the current Spotify track from Spotify or Chrome to load its 640 × 640 cover.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "UnchartedOS reads the current Spotify track or YouTube tab to load higher-resolution artwork.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -483,7 +483,7 @@
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_FILE = "UnchartedOS-Info.plist";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "UnchartedOS discovers nearby Macs and connects them to your listening session.";
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "UnchartedOS reads the current Spotify track from Spotify or Chrome to load its 640 × 640 cover.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "UnchartedOS reads the current Spotify track or YouTube tab to load higher-resolution artwork.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;

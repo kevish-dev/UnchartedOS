@@ -27,7 +27,7 @@ nonisolated struct ListeningClockSync {
 }
 
 nonisolated enum ListeningMessage: UInt8 {
-    case ping = 1, pong, audio, track, command, ready
+    case ping = 1, pong, audio, track, command, ready, unavailable
 
     static func timeData(_ time: Double) -> Data {
         var bits = time.bitPattern.bigEndian
@@ -220,7 +220,7 @@ final class ListeningConnection {
         })
     }
 
-    func send(_ kind: ListeningMessage, _ body: Data) {
+    func send(_ kind: ListeningMessage, _ body: Data, onSent: (@MainActor () -> Void)? = nil) {
         guard !closed, let sendingKey else { return }
         var plaintext = Data([kind.rawValue])
         plaintext.append(body)
@@ -241,9 +241,10 @@ final class ListeningConnection {
         frame.append(combined)
         connection.send(content: frame, completion: .contentProcessed { [weak self] error in
             Task { @MainActor [weak self] in
-                guard let self else { return }
+                guard let self, !self.closed else { return }
                 self.pendingBytes -= size
                 if let error { self.fail(error.localizedDescription) }
+                else { onSent?() }
             }
         })
     }

@@ -8,22 +8,33 @@ final class PlaybackManager: ObservableObject {
     @Published private(set) var track: TrackInfo.Payload?
     @Published private(set) var coverArtwork: NSImage?
     private(set) var coverPixelSize = 0
+    private(set) var youtubeVideoID: String?
     @Published private var elapsed: TimeInterval = 0
     private var updatedAt = ProcessInfo.processInfo.systemUptime
     private let controller = MediaController()
     private var artworkLookup: Task<Void, Never>?
+    private var hasVerifiedBrowserArtwork = false
     private var pendingTrackClear: Task<Void, Never>?
     private var listeningControls: ((ListeningCommand) -> Void)?
     private var localTrack: TrackInfo.Payload?
     var listeningOutputDelay: TimeInterval = 0
     var upgradesSpotifyArtwork = false {
         didSet {
-            guard oldValue != upgradesSpotifyArtwork, spotifySource(for: track) != nil else { return }
-            if !upgradesSpotifyArtwork {
+            guard oldValue != upgradesSpotifyArtwork else { return }
+            if spotifySource(for: track) != nil {
+                if !upgradesSpotifyArtwork {
+                    coverPixelSize = 0
+                    coverArtwork = nil
+                }
+                refreshSpotifyArtwork()
+            } else if listeningControls == nil, artworkBrowser(for: track)?.isBrave == true,
+                      youtubeVideoID == nil {
+                hasVerifiedBrowserArtwork = false
                 coverPixelSize = 0
                 coverArtwork = nil
+                if let artwork = track?.artwork { useNowPlayingArtwork(artwork, for: track) }
+                refreshArtwork()
             }
-            refreshSpotifyArtwork()
         }
     }
 
@@ -72,16 +83,17 @@ final class PlaybackManager: ObservableObject {
         apply(payload)
     }
 
-    private func apply(_ payload: TrackInfo.Payload?) {
+    private func apply(_ payload: TrackInfo.Payload?, remoteVideoID: String? = nil, restoringLocalTrack: Bool = false) {
         let changedTrack = payload?.uniqueIdentifier != track?.uniqueIdentifier
-            || payload?.bundleIdentifier != track?.bundleIdentifier
-        if changedTrack {
+            || payload?.bundleIdentifier != track?.bundleIdentifier || restoringLocalTrack
+        let changedVideo = listeningControls != nil && remoteVideoID != youtubeVideoID
+        if changedTrack || (changedVideo && youtubeVideoID != nil) {
             coverPixelSize = 0
             coverArtwork = nil
+            hasVerifiedBrowserArtwork = false
         }
-        if spotifySource(for: payload) == nil, let artwork = payload?.artwork {
-            keepLargerCover(artwork)
-        }
+        if changedTrack || changedVideo { youtubeVideoID = remoteVideoID }
+        if let artwork = payload?.artwork { useNowPlayingArtwork(artwork, for: payload) }
         let now = ProcessInfo.processInfo.systemUptime
         let previousPosition = changedTrack ? 0 : rawPosition(at: now)
         if let reported = payload?.elapsedTimeMicros, reported.isFinite {
@@ -94,15 +106,71 @@ final class PlaybackManager: ObservableObject {
         }
         updatedAt = now
         track = payload
-        if changedTrack { refreshSpotifyArtwork() }
+        if changedTrack || changedVideo { refreshArtwork() }
     }
 
-    private func keepLargerCover(_ image: NSImage) {
+    private func useNowPlayingArtwork(_ image: NSImage, for payload: TrackInfo.Payload?) {
+        guard spotifySource(for: payload) == nil else { return }
+        if let browser = artworkBrowser(for: payload), browser.isBrave {
+            guard !hasVerifiedBrowserArtwork,
+                  !BrowserArtworkIcon.matches(image, bundleIdentifier: browser.rawValue) else { return }
+            if let identifier = payload?.bundleIdentifier, identifier != browser.rawValue,
+               BrowserArtworkIcon.matches(image, bundleIdentifier: identifier) { return }
+        }
+        keepLargerCover(image)
+    }
+
+    private func artworkBrowser(for payload: TrackInfo.Payload?) -> YouTubeArtwork.Browser? {
+        .init(bundleIdentifier: payload?.bundleIdentifier, applicationName: payload?.applicationName)
+    }
+
+    private func keepLargerCover(_ image: NSImage, verifiedBrowserArtwork: Bool = false) {
         let pixels = image.representations.map { min($0.pixelsWide, $0.pixelsHigh) }.max() ?? 0
-        if coverArtwork == nil || pixels > coverPixelSize {
+        if verifiedBrowserArtwork || coverArtwork == nil || pixels > coverPixelSize {
+            if verifiedBrowserArtwork { hasVerifiedBrowserArtwork = true }
             coverPixelSize = pixels
             coverArtwork = image
         }
+    }
+
+    private func refreshArtwork() {
+        if listeningControls == nil, let title = track?.title, spotifySource(for: track) == nil,
+           let browser = artworkBrowser(for: track) {
+            artworkLookup?.cancel()
+            let expected = SpotifyArtwork.Track(title: title, artist: track?.artist, album: track?.album)
+            artworkLookup = Task { [weak self] in
+                // Brave can publish Now Playing before its tab title catches up after navigation.
+                for attempt in 0..<(browser.isBrave ? 3 : 1) {
+                    if attempt > 0 {
+                        do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+                    }
+                    let id = await YouTubeArtwork.resolveVideo(title: title, browser: browser)
+                    guard !Task.isCancelled else { return }
+                    if let id {
+                        self?.youtubeVideoID = id
+                        await self?.loadYouTubeThumbnail(videoID: id)
+                        return
+                    }
+                    if browser.isBrave, attempt == 0, self?.upgradesSpotifyArtwork == true,
+                       let data = await SpotifyArtwork.load(for: expected, source: .browser(browser)),
+                       !Task.isCancelled, let image = NSImage(data: data) {
+                        self?.keepLargerCover(image, verifiedBrowserArtwork: true)
+                        return
+                    }
+                }
+            }
+        } else if listeningControls != nil, let id = youtubeVideoID {
+            artworkLookup?.cancel()
+            artworkLookup = Task { [weak self] in await self?.loadYouTubeThumbnail(videoID: id) }
+        } else {
+            refreshSpotifyArtwork()
+        }
+    }
+
+    private func loadYouTubeThumbnail(videoID: String) async {
+        guard let data = await YouTubeArtwork.fetchThumbnail(videoID: videoID), !Task.isCancelled,
+              youtubeVideoID == videoID, let image = NSImage(data: data) else { return }
+        keepLargerCover(image, verifiedBrowserArtwork: artworkBrowser(for: track)?.isBrave == true)
     }
 
     private func refreshSpotifyArtwork() {
@@ -133,7 +201,7 @@ final class PlaybackManager: ObservableObject {
 
     func endListeningGuest() {
         listeningControls = nil
-        apply(localTrack)
+        apply(localTrack, restoringLocalTrack: true)
         localTrack = nil
     }
 
@@ -151,8 +219,15 @@ final class PlaybackManager: ObservableObject {
             elapsedTimeMicros: max(0, snapshot.position + advance) * 1_000_000,
             applicationName: snapshot.applicationName, bundleIdentifier: snapshot.bundleIdentifier, playbackRate: rate
         )
-        apply(payload)
-        if let data = snapshot.artwork, let image = NSImage(data: data) { keepLargerCover(image) }
+        let videoID = snapshot.youtubeVideoID.flatMap { YouTubeArtwork.isVideoID($0) ? $0 : nil }
+        apply(payload, remoteVideoID: videoID)
+        if let data = snapshot.artwork, let image = NSImage(data: data) {
+            if artworkBrowser(for: payload)?.isBrave == true {
+                useNowPlayingArtwork(image, for: payload)
+            } else {
+                keepLargerCover(image)
+            }
+        }
     }
 
     func position(at uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) -> TimeInterval {

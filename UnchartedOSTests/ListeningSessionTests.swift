@@ -76,6 +76,47 @@ final class ListeningSessionTests: XCTestCase {
         XCTAssertEqual(Array(UnsafeBufferPointer(start: channels[1], count: 4)), [0, 0.5, -0.2, 0])
     }
 
+    func testBufferedAudioKeepsRenderingDuringIncomingPacketBursts() throws {
+        let ring = ListeningAudioRing()
+        let sampleRate = ListeningPCM.sampleRate
+        let frameCount = 512
+        let interleaved = Array(repeating: [Float(0.25), Float(-0.5)], count: frameCount).flatMap { $0 }
+        let buffered = interleaved.withUnsafeBytes { Data($0) }
+        let nextPacket = Data(repeating: 0, count: ListeningPCM.maximumFrames * ListeningPCM.bytesPerFrame)
+        let renderTime = ((ListeningClock.now + 0.3) * sampleRate).rounded() / sampleRate
+        XCTAssertTrue(ring.write(buffered, at: renderTime))
+
+        let writerStarted = DispatchSemaphore(value: 0)
+        let writerFinished = expectation(description: "Burst packets written")
+        DispatchQueue.global(qos: .userInitiated).async {
+            writerStarted.signal()
+            for _ in 0..<128 {
+                ring.write(nextPacket, at: renderTime + 0.3)
+            }
+            writerFinished.fulfill()
+        }
+
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frameCount)))
+        buffer.frameLength = AVAudioFrameCount(frameCount)
+        let channels = try XCTUnwrap(buffer.floatChannelData)
+        var timestamp = AudioTimeStamp()
+        timestamp.mFlags = .hostTimeValid
+        timestamp.mHostTime = AVAudioTime.hostTime(forSeconds: renderTime)
+
+        XCTAssertEqual(writerStarted.wait(timeout: .now() + 2), .success)
+        for _ in 0..<512 {
+            ring.render(timestamp: timestamp, frames: frameCount, output: buffer.mutableAudioBufferList)
+            let left = UnsafeBufferPointer(start: channels[0], count: frameCount)
+            let right = UnsafeBufferPointer(start: channels[1], count: frameCount)
+            guard left.allSatisfy({ $0 == 0.25 }), right.allSatisfy({ $0 == -0.5 }) else {
+                XCTFail("Receiving the next packet dropped already buffered audio")
+                break
+            }
+        }
+        wait(for: [writerFinished], timeout: 5)
+    }
+
     @MainActor
     func testGuestMirrorsTheHostAndRoutesControls() {
         let player = PlaybackManager()
@@ -139,6 +180,127 @@ final class ListeningSessionTests: XCTestCase {
             try await clock.sleep(for: .milliseconds(50))
         }
         XCTAssertTrue(condition(), message, file: file, line: line)
+    }
+
+    @MainActor
+    func testGroupSharesDeadlinesAndKeepsPlayingWhenGuestsLeave() async throws {
+        let output = GroupOutput()
+        var capture: GroupCapture?
+        let player = PlaybackManager()
+        player.update(.init(title: "Group track", isPlaying: true))
+        let room = ListeningSession(player: player, makeOutput: { output }, makeCapture: { callback in
+            let tap = GroupCapture(callback: callback)
+            capture = tap
+            return tap
+        })
+        room.host(advertisedName: "UnchartedOS Group Test " + UUID().uuidString.prefix(8))
+        defer { room.leave() }
+        try await waitForDiscovery("Host did not open the room") {
+            room.hostingPort != nil && room.pairingCode != nil && room.hostIsDiscoverable
+        }
+        let port = try XCTUnwrap(room.hostingPort)
+        let code = try XCTUnwrap(room.pairingCode)
+        let first = GroupGuest(port: port, code: code, latency: 0.01)
+        let second = GroupGuest(port: port, code: code, latency: 0.22)
+        let slow = GroupGuest(port: port, code: code, latency: 0.8)
+        defer {
+            first.link.close()
+            second.link.close()
+            slow.link.close()
+        }
+
+        first.link.start()
+        try await waitForDiscovery("First guest did not start playback") { room.guestCount == 1 }
+        let originalCapture = try XCTUnwrap(capture)
+        let originalLead = player.listeningOutputDelay
+        originalCapture.emit()
+        try await waitForDiscovery("First guest did not get audio") { first.audio.count == 1 }
+
+        second.link.start()
+        try await waitForDiscovery("Late guest did not receive the current track") {
+            room.guestCount == 2 && second.track?.title == "Group track"
+        }
+        XCTAssertEqual(room.pairingCode, code)
+        XCTAssertTrue(room.hostIsDiscoverable)
+        XCTAssertTrue(capture === originalCapture)
+        XCTAssertEqual(player.listeningOutputDelay, originalLead)
+        originalCapture.emit()
+        try await waitForDiscovery("Both guests did not receive audio") { first.audio.count == 2 && second.audio.count == 1 }
+        XCTAssertEqual(first.audio.last, second.audio.last)
+        XCTAssertEqual(second.audio.last.flatMap { ListeningMessage.readTime($0) }, output.audibleTimes.last)
+
+        slow.link.start()
+        try await waitForDiscovery("The slow guest was not told why it could not join") {
+            slow.rejection?.contains("too slow") == true
+        }
+        XCTAssertEqual(room.guestCount, 2)
+        XCTAssertTrue(slow.audio.isEmpty)
+        XCTAssertEqual(player.listeningOutputDelay, originalLead)
+
+        first.link.close()
+        try await waitForDiscovery("Departing guest was not removed") { room.guestCount == 1 }
+        originalCapture.emit()
+        try await waitForDiscovery("The remaining guest stopped receiving audio") { second.audio.count == 2 }
+        XCTAssertFalse(originalCapture.stopped)
+
+        second.link.close()
+        try await waitForDiscovery("Last guest did not restore local playback") {
+            room.guestCount == 0 && originalCapture.stopped
+        }
+        XCTAssertEqual(room.mode, .hosting)
+        XCTAssertTrue(room.hostIsDiscoverable)
+        XCTAssertEqual(room.pairingCode, code)
+        XCTAssertEqual(player.listeningOutputDelay, 0)
+    }
+
+    @MainActor
+    private final class GroupGuest {
+        let link: ListeningConnection
+        var track: ListeningTrack?
+        var audio: [Data] = []
+        var rejection: String?
+
+        init(port: NWEndpoint.Port, code: String, latency: Double) {
+            link = ListeningConnection(NWConnection(host: "127.0.0.1", port: port, using: .tcp), role: .guest(code))
+            link.onReady = { [weak link] in
+                link?.send(.ready, ListeningMessage.timeData(latency))
+            }
+            link.onMessage = { [weak self] kind, bytes in
+                if kind == .audio { self?.audio.append(bytes) }
+                if kind == .track { self?.track = try? JSONDecoder().decode(ListeningTrack.self, from: bytes) }
+                if kind == .unavailable { self?.rejection = String(data: bytes, encoding: .utf8) }
+            }
+        }
+    }
+
+    @MainActor
+    private final class GroupOutput: ListeningAudioOutput {
+        let presentationLatency = 0.01
+        var configurationObject: AnyObject { self }
+        var audibleTimes: [Double] = []
+
+        func write(_ data: Data, audibleAt time: Double) -> Bool {
+            audibleTimes.append(time)
+            return true
+        }
+
+        func stop() {}
+    }
+
+    @MainActor
+    private final class GroupCapture: ListeningAudioCapture {
+        private let callback: @Sendable (Double, Data) -> Void
+        private(set) var stopped = false
+
+        init(callback: @escaping @Sendable (Double, Data) -> Void) { self.callback = callback }
+
+        func start() throws {}
+        func stop() { stopped = true }
+
+        func emit() {
+            let samples: [Float] = [0.25, -0.5]
+            callback(ListeningClock.now, samples.withUnsafeBytes { Data($0) })
+        }
     }
 
     @MainActor

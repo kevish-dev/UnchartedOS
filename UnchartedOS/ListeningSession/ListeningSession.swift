@@ -18,6 +18,7 @@ nonisolated struct ListeningTrack: Codable {
     var applicationName: String? = nil
     var bundleIdentifier: String? = nil
     var playbackRate: Double? = nil
+    var youtubeVideoID: String? = nil
 }
 
 nonisolated enum ListeningCommand: Codable {
@@ -28,12 +29,26 @@ nonisolated enum ListeningCommand: Codable {
 nonisolated struct NearbyListeningMac: Identifiable, Equatable {
     let endpoint: NWEndpoint
     let name: String
+    let hasLANRoute: Bool
     var id: NWEndpoint { endpoint }
 
-    init?(endpoint: NWEndpoint) {
-        guard case .service(let name, _, _, _) = endpoint else { return nil }
+    init?(endpoint: NWEndpoint, interfaces: [NWInterface] = []) {
+        guard case .service(let name, _, _, let interface) = endpoint else { return nil }
         self.endpoint = endpoint
         self.name = name
+        let paths = interfaces.isEmpty ? interface.map { [$0] } ?? [] : interfaces
+        hasLANRoute = paths.contains { path in
+            switch path.type {
+            case .wiredEthernet, .loopback: true
+            case .wifi: !path.name.hasPrefix("awdl") && !path.name.hasPrefix("llw")
+            default: false
+            }
+        }
+    }
+
+    var playbackEndpoint: NWEndpoint {
+        guard hasLANRoute, case .service(let name, let type, let domain, _) = endpoint else { return endpoint }
+        return .service(name: name, type: type, domain: domain, interface: nil)
     }
 }
 
@@ -42,6 +57,17 @@ final class ListeningSession: ObservableObject {
     enum Mode { case idle, hosting, joining }
     enum AudioPhase { case syncing, waiting, streaming }
     enum Discovery { case searching, ready, unavailable(String) }
+
+    private struct HostedGuest {
+        enum Phase { case pairing, syncing, ready }
+
+        let link: ListeningConnection
+        var phase: Phase = .pairing
+        var deadline: Double
+    }
+
+    static let maximumGuests = 8
+    private static let peerTimeout = 12.0
     @Published private(set) var mode: Mode = .idle
     @Published private(set) var status: String?
     @Published private(set) var pairingCode: String?
@@ -50,6 +76,9 @@ final class ListeningSession: ObservableObject {
     @Published private(set) var audioPhase: AudioPhase?
     @Published private(set) var guestHostName: String?
     @Published private(set) var hostIsDiscoverable = false
+    @Published private(set) var guestCount = 0
+
+    var hostingPort: NWEndpoint.Port? { listener?.port }
 
     var nowPlaying: PlaybackManager { player }
     @Published var guestDelayMilliseconds = UserDefaults.standard.integer(forKey: "listeningGuestDelay") {
@@ -59,6 +88,8 @@ final class ListeningSession: ObservableObject {
     private var guestDelay: Double { Double(min(150, max(-150, guestDelayMilliseconds))) / 1_000 }
 
     private let player: PlaybackManager
+    private let makeOutput: () throws -> any ListeningAudioOutput
+    private let makeCapture: (@escaping @Sendable (Double, Data) -> Void) throws -> any ListeningAudioCapture
     private var listener: NWListener?
     private var browser: NWBrowser?
     private var discoveryObservers: Set<UUID> = []
@@ -66,23 +97,32 @@ final class ListeningSession: ObservableObject {
     private var firstAudioTask: Task<Void, Never>?
     private var credentials: ListeningPairing.HostCredentials?
     private var failedAttempts = 0
-    private var lastAttempt: Double?
+    private var guests: [UUID: HostedGuest] = [:]
     private var paired = false
     private var link: ListeningConnection?
-    private var output: ListeningOutput?
-    private var tap: SystemAudioTap?
+    private var output: (any ListeningAudioOutput)?
+    private var tap: (any ListeningAudioCapture)?
     private var outputObserver: NSObjectProtocol?
-    private var leadTime = ListeningPCM.leadTime
+    private var leadTime: Double = 0
     private var timer: Task<Void, Never>?
     private var lastReceived: Double?
     private var lastCapture: Double?
     private var captureDeadline: Double?
     private var clock = ListeningClockSync()
     private var lastArtwork: NSImage?
+    private var encodedArtwork: Data?
     private var activated = false
     private var captureID: UUID?
 
-    init(player: PlaybackManager) { self.player = player }
+    init(player: PlaybackManager,
+         makeOutput: @escaping () throws -> any ListeningAudioOutput = { try ListeningOutput() },
+         makeCapture: @escaping (@escaping @Sendable (Double, Data) -> Void) throws -> any ListeningAudioCapture = {
+             try SystemAudioTap(onAudio: $0)
+         }) {
+        self.player = player
+        self.makeOutput = makeOutput
+        self.makeCapture = makeCapture
+    }
 
     func startDiscovery(for observer: UUID) {
         discoveryObservers.insert(observer)
@@ -91,7 +131,10 @@ final class ListeningSession: ObservableObject {
 
     func stopDiscovery(for observer: UUID) {
         discoveryObservers.remove(observer)
-        guard discoveryObservers.isEmpty else { return }
+        if discoveryObservers.isEmpty { stopBrowsing() }
+    }
+
+    private func stopBrowsing() {
         browser?.cancel()
         browser = nil
         nearbyMacs = []
@@ -99,16 +142,15 @@ final class ListeningSession: ObservableObject {
     }
 
     func refreshDiscovery() {
-        browser?.cancel()
-        nearbyMacs = []
-        discovery = .searching
+        guard mode == .idle else { return }
+        stopBrowsing()
         let browser = NWBrowser(for: .bonjour(type: ListeningPairing.serviceType, domain: nil),
                                 using: Self.parameters())
         self.browser = browser
         browser.browseResultsChangedHandler = { [weak self, weak browser] results, _ in
             Task { @MainActor [weak self, weak browser] in
                 guard let self, let browser, self.browser === browser else { return }
-                self.nearbyMacs = Set(results.map(\.endpoint)).compactMap(NearbyListeningMac.init)
+                self.nearbyMacs = results.compactMap { NearbyListeningMac(endpoint: $0.endpoint, interfaces: $0.interfaces) }
                     .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             }
         }
@@ -137,6 +179,7 @@ final class ListeningSession: ObservableObject {
                                                   type: ListeningPairing.serviceType)
             self.listener = listener
             mode = .hosting
+            stopBrowsing()
             status = "Starting local session…"
             listener.stateUpdateHandler = { [weak self, weak listener] state in
                 Task { @MainActor [weak self, weak listener] in
@@ -144,7 +187,9 @@ final class ListeningSession: ObservableObject {
                     switch state {
                     case .ready:
                         if self.credentials == nil { self.rotateCode() }
-                        self.status = self.hostIsDiscoverable ? "Waiting for another Mac." : "Looking for a local network…"
+                        if !self.activated {
+                            self.status = self.hostIsDiscoverable ? "Waiting for guest Macs." : "Looking for a local network…"
+                        }
                     case .waiting(let error):
                         self.status = Self.networkMessage(error)
                     case .failed(let error):
@@ -164,28 +209,25 @@ final class ListeningSession: ObservableObject {
                     let isDiscoverable = !self.advertisements.isEmpty
                     guard self.hostIsDiscoverable != isDiscoverable else { return }
                     self.hostIsDiscoverable = isDiscoverable
-                    if self.link == nil {
-                        self.status = isDiscoverable ? "Waiting for another Mac." : "Host is no longer visible. Checking the network…"
+                    if !isDiscoverable {
+                        self.status = "Host is no longer visible. Checking the network…"
+                    } else if !self.activated {
+                        self.status = "Waiting for guest Macs."
                     }
                 }
             }
             listener.newConnectionHandler = { [weak self, weak listener] connection in
                 Task { @MainActor [weak self, weak listener] in
-                    guard let self, let listener, self.listener === listener, self.link == nil,
-                          let credentials = self.credentials else {
+                    guard let self, let listener, self.listener === listener, let credentials = self.credentials,
+                          self.guests.count < Self.maximumGuests else {
                         connection.cancel()
                         return
                     }
-                    let now = ListeningClock.now
-                    guard now - (self.lastAttempt ?? -.infinity) >= 1 else {
-                        connection.cancel()
-                        return
-                    }
-                    self.lastAttempt = now
-                    self.connect(connection, role: .host(credentials))
+                    self.acceptGuest(connection, credentials: credentials)
                 }
             }
             listener.start(queue: .main)
+            startTimer()
         } catch {
             end(error.localizedDescription)
         }
@@ -199,8 +241,11 @@ final class ListeningSession: ObservableObject {
         }
         guestHostName = mac.name
         mode = .joining
+        stopBrowsing()
         status = "Connecting to \(mac.name)…"
-        connect(NWConnection(to: mac.endpoint, using: Self.parameters()), role: .guest(code))
+        // Use normal LAN routing whenever the same host is reachable there.
+        let parameters = Self.parameters(includePeerToPeer: !mac.hasLANRoute)
+        connectToHost(NWConnection(to: mac.playbackEndpoint, using: parameters), code: code)
     }
 
     func leave() { end("Listening session ended.") }
@@ -216,27 +261,65 @@ final class ListeningSession: ObservableObject {
         failedAttempts = 0
     }
 
-    private func connect(_ network: NWConnection, role: ListeningConnection.Role) {
-        let link = ListeningConnection(network, role: role)
-        self.link = link
+    private func acceptGuest(_ network: NWConnection, credentials: ListeningPairing.HostCredentials) {
+        let id = UUID()
+        let connection = ListeningConnection(network, role: .host(credentials))
+        guests[id] = HostedGuest(link: connection, deadline: ListeningClock.now + Self.peerTimeout)
+        connection.onReady = { [weak self] in
+            guard let self, self.guests[id] != nil else { return }
+            self.guests[id]?.phase = .syncing
+            self.guests[id]?.deadline = ListeningClock.now + Self.peerTimeout
+        }
+        connection.onMessage = { [weak self] kind, body in self?.receiveFromGuest(id, kind, body) }
+        connection.onClose = { [weak self] _ in self?.removeGuest(id) }
+        connection.start()
+    }
+
+    private func removeGuest(_ id: UUID) {
+        guard let guest = guests.removeValue(forKey: id) else { return }
+        guest.link.close()
+        switch guest.phase {
+        case .pairing:
+            failedAttempts += 1
+            if failedAttempts >= 3 {
+                rotateCode()
+                for (pendingID, pending) in guests.filter({ $0.value.phase == .pairing }) {
+                    pending.link.close()
+                    guests.removeValue(forKey: pendingID)
+                }
+                status = "The pairing code changed. New guests can use the updated code."
+            }
+        case .syncing:
+            break
+        case .ready:
+            guestCount -= 1
+            if guestCount == 0 {
+                stopPlayback()
+                status = hostIsDiscoverable ? "Waiting for guest Macs." : "Looking for a local network…"
+            }
+        }
+    }
+
+    private func connectToHost(_ network: NWConnection, code: String) {
+        let connection = ListeningConnection(network, role: .guest(code))
+        link = connection
         lastReceived = ListeningClock.now
-        link.onClose = { [weak self] reason in self?.connectionFailed(reason) }
-        link.onMessage = { [weak self] kind, data in self?.receive(kind, data) }
-        link.onReady = { [weak self] in
+        connection.onClose = { [weak self] reason in self?.end(reason) }
+        connection.onMessage = { [weak self] kind, body in self?.receiveFromHost(kind, body) }
+        connection.onReady = { [weak self] in
             guard let self else { return }
             self.paired = true
             self.lastReceived = ListeningClock.now
             self.audioPhase = .syncing
             self.status = "Synchronizing the speakers…"
-            if self.mode == .hosting {
-                self.stopAdvertising()
-                self.pairingCode = nil
-                self.credentials = nil
-            } else {
-                self.sendPing()
-            }
+            self.sendPing()
         }
-        link.start()
+        connection.start()
+        startTimer()
+    }
+
+    private func startTimer() {
+        timer?.cancel()
         timer = Task { [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
@@ -245,56 +328,61 @@ final class ListeningSession: ObservableObject {
         }
     }
 
-    private func connectionFailed(_ reason: String) {
-        guard mode == .hosting, !paired else {
-            end(reason)
-            return
-        }
-        timer?.cancel()
-        timer = nil
-        link?.close()
-        link = nil
-        lastReceived = nil
-        failedAttempts += 1
-        if failedAttempts >= 3 {
-            rotateCode()
-            status = "The pairing code changed. Use the new code to join."
-        } else {
-            status = "The other Mac couldn’t pair. It can try again with this code."
-        }
-    }
-
-    private func receive(_ kind: ListeningMessage, _ data: Data) {
-        let now = ListeningClock.now
-        lastReceived = now
-        switch (mode, kind) {
-        case (.hosting, .ping):
+    private func receiveFromGuest(_ id: UUID, _ kind: ListeningMessage, _ data: Data) {
+        guard let guest = guests[id], guest.phase != .pairing else { return }
+        if guest.phase == .ready { guests[id]?.deadline = ListeningClock.now + Self.peerTimeout }
+        switch kind {
+        case .ping:
             guard data.count == 8, ListeningMessage.readTime(data) != nil else { return }
             var reply = data
-            reply.append(ListeningMessage.timeData(now))
-            link?.send(.pong, reply)
-        case (.hosting, .ready):
-            guard !activated else { return }
-            if data.isEmpty {
-                startHostAudio(guestLatency: 0)
-            } else if data.count == 8, let latency = ListeningMessage.readTime(data),
-                      (0...1).contains(latency) {
-                startHostAudio(guestLatency: latency)
+            reply.append(ListeningMessage.timeData(ListeningClock.now))
+            guest.link.send(.pong, reply)
+        case .ready:
+            guard guest.phase == .syncing else { return }
+            let latency = data.isEmpty ? 0 : (data.count == 8 ? ListeningMessage.readTime(data) : nil)
+            guard let latency, (0...1).contains(latency) else { return }
+            if activated, latency > leadTime - ListeningPCM.minimumLateJoinHeadroom {
+                let reason = "This Mac’s audio output is too slow for the current session. Switch to another output or ask the host to restart and join first."
+                guest.link.send(.unavailable, Data(reason.utf8)) { [weak self] in self?.removeGuest(id) }
+                return
             }
-        case (.hosting, .command):
-            guard activated, let command = try? JSONDecoder().decode(ListeningCommand.self, from: data) else { return }
+            if !activated { startHostAudio(guestLatency: latency) }
+            guard activated, guests[id] != nil else { return }
+            guests[id]?.phase = .ready
+            guests[id]?.deadline = ListeningClock.now + Self.peerTimeout
+            guestCount += 1
+            if player.coverArtwork !== lastArtwork {
+                publishTrack(to: readyGuestLinks)
+            } else {
+                publishTrack(to: [guest.link], needsArtwork: true)
+            }
+        case .command:
+            guard guest.phase == .ready, activated,
+                  let command = try? JSONDecoder().decode(ListeningCommand.self, from: data) else { return }
             switch command {
             case .playPause: player.togglePlayPause()
             case .previous: player.previousTrack()
             case .next: player.nextTrack()
             case .seek(let position): if position.isFinite { player.seek(to: position) }
             }
-        case (.joining, .pong):
+        default:
+            break
+        }
+    }
+
+    private func receiveFromHost(_ kind: ListeningMessage, _ data: Data) {
+        let now = ListeningClock.now
+        lastReceived = now
+        switch kind {
+        case .unavailable:
+            let reason = data.count < 512 ? String(data: data, encoding: .utf8) : nil
+            end(reason ?? "The host could not add this Mac.")
+        case .pong:
             guard data.count == 16, let sent = ListeningMessage.readTime(data),
                   let host = ListeningMessage.readTime(data, at: 8) else { return }
             clock.record(sent: sent, host: host, received: now)
             if clock.offset != nil, !activated { startGuestAudio() }
-        case (.joining, .audio):
+        case .audio:
             guard activated, let offset = clock.offset, let time = ListeningMessage.readTime(data) else { return }
             let pcm = Data(data.dropFirst(8))
             let audibleAt = time - offset + guestDelay
@@ -308,7 +396,7 @@ final class ListeningSession: ObservableObject {
                     self?.firstAudioTask = nil
                 }
             }
-        case (.joining, .track):
+        case .track:
             guard activated, let offset = clock.offset,
                   let track = try? JSONDecoder().decode(ListeningTrack.self, from: data) else { return }
             player.applyListeningTrack(track, hostNow: now + offset - guestDelay)
@@ -320,11 +408,13 @@ final class ListeningSession: ObservableObject {
     private func startHostAudio(guestLatency: Double) {
         do {
             let output = try startOutput()
-            leadTime = max(ListeningPCM.leadTime, max(output.presentationLatency, guestLatency) + 0.22)
+            // Keep a fixed audible deadline while guests join and leave.
+            leadTime = max(output.presentationLatency, guestLatency, ListeningPCM.lateJoinOutputReserve)
+                + ListeningPCM.streamingHeadroom
             let slots = DispatchSemaphore(value: 12)
             let captureID = UUID()
             self.captureID = captureID
-            let tap = try SystemAudioTap() { [weak self] time, data in
+            let tap = try makeCapture { [weak self] time, data in
                 guard slots.wait(timeout: .now()) == .success else { return }
                 Task { @MainActor [weak self] in
                     defer { slots.signal() }
@@ -338,7 +428,6 @@ final class ListeningSession: ObservableObject {
             player.listeningOutputDelay = leadTime
             audioPhase = .waiting
             status = "Connected. Start playing audio on this Mac."
-            publishTrack()
         } catch {
             end(error.localizedDescription)
         }
@@ -375,7 +464,7 @@ final class ListeningSession: ObservableObject {
         output?.write(data, audibleAt: playAt)
         var packet = ListeningMessage.timeData(playAt)
         packet.append(data)
-        link?.send(.audio, packet)
+        for peer in readyGuestLinks { peer.send(.audio, packet) }
     }
 
     private static func hasSignal(_ data: Data) -> Bool {
@@ -390,19 +479,26 @@ final class ListeningSession: ObservableObject {
         link?.send(.ping, ListeningMessage.timeData(ListeningClock.now))
     }
 
+    private var readyGuestLinks: [ListeningConnection] {
+        guests.values.compactMap { $0.phase == .ready ? $0.link : nil }
+    }
+
     private func tick() {
-        guard let lastReceived else { return }
         let now = ListeningClock.now
-        if now - lastReceived > 12 {
-            connectionFailed(paired
-                ? "The other Mac stopped responding. Check that both Macs are on the same network."
-                : "Pairing timed out. Check Local Network access on both Macs and allow UnchartedOS through the host’s firewall.")
-            return
-        }
         switch mode {
-        case .joining where paired:
-            sendPing()
-        case .hosting where activated:
+        case .joining:
+            if let lastReceived, now - lastReceived > Self.peerTimeout {
+                end(paired
+                    ? "The other Mac stopped responding. Check that both Macs are on the same network."
+                    : "Pairing timed out. Check Local Network access on both Macs and allow UnchartedOS through the host’s firewall.")
+            } else if paired {
+                sendPing()
+            }
+        case .hosting:
+            for id in guests.compactMap({ $0.value.deadline < now ? $0.key : nil }) {
+                removeGuest(id)
+            }
+            guard activated else { return }
             if player.isPlaying, lastCapture == nil {
                 if captureDeadline == nil { captureDeadline = now + 15 }
                 if let captureDeadline, now >= captureDeadline {
@@ -412,23 +508,29 @@ final class ListeningSession: ObservableObject {
             } else {
                 captureDeadline = nil
             }
-            publishTrack()
-        default:
+            publishTrack(to: readyGuestLinks)
+        case .idle:
             break
         }
     }
 
-    private func publishTrack() {
-        let track = player.track
+    private func publishTrack(to peers: [ListeningConnection], needsArtwork: Bool = false) {
+        guard !peers.isEmpty else { return }
         let image = player.coverArtwork
-        let artwork = image !== lastArtwork ? image.flatMap(Self.encodeArtwork) : nil
-        lastArtwork = image
+        let artworkChanged = image !== lastArtwork
+        if artworkChanged {
+            encodedArtwork = image.flatMap(Self.encodeArtwork)
+            lastArtwork = image
+        }
+        let track = player.track
         let snapshot = ListeningTrack(title: track?.title, artist: track?.artist, album: track?.album,
                                       duration: player.duration, position: player.position(), isPlaying: player.isPlaying,
-                                      hostTime: ListeningClock.now, artwork: artwork,
+                                      hostTime: ListeningClock.now, artwork: artworkChanged || needsArtwork ? encodedArtwork : nil,
                                       applicationName: track?.applicationName, bundleIdentifier: track?.bundleIdentifier,
-                                      playbackRate: track?.playbackRate)
-        if let data = try? JSONEncoder().encode(snapshot) { link?.send(.track, data) }
+                                      playbackRate: track?.playbackRate, youtubeVideoID: player.youtubeVideoID)
+        if let data = try? JSONEncoder().encode(snapshot) {
+            for peer in peers { peer.send(.track, data) }
+        }
     }
 
     private static func encodeArtwork(_ image: NSImage) -> Data? {
@@ -445,8 +547,8 @@ final class ListeningSession: ObservableObject {
         return NSBitmapImageRep(cgImage: scaled).representation(using: .jpeg, properties: [.compressionFactor: 0.88])
     }
 
-    private func startOutput() throws -> ListeningOutput {
-        let output = try ListeningOutput()
+    private func startOutput() throws -> any ListeningAudioOutput {
+        let output = try makeOutput()
         self.output = output
         let outputID = ObjectIdentifier(output)
         outputObserver = NotificationCenter.default.addObserver(
@@ -468,6 +570,28 @@ final class ListeningSession: ObservableObject {
         hostIsDiscoverable = false
     }
 
+    private func stopAudioOutput() {
+        if let outputObserver { NotificationCenter.default.removeObserver(outputObserver) }
+        outputObserver = nil
+        output?.stop()
+        output = nil
+    }
+
+    private func stopPlayback() {
+        captureID = nil
+        tap?.stop()
+        tap = nil
+        stopAudioOutput()
+        player.listeningOutputDelay = 0
+        activated = false
+        audioPhase = nil
+        lastCapture = nil
+        captureDeadline = nil
+        lastArtwork = nil
+        encodedArtwork = nil
+        leadTime = 0
+    }
+
     private func end(_ reason: String) {
         timer?.cancel()
         timer = nil
@@ -476,38 +600,28 @@ final class ListeningSession: ObservableObject {
         stopAdvertising()
         link?.close()
         link = nil
-        captureID = nil
-        tap?.stop()
-        tap = nil
-        if let outputObserver { NotificationCenter.default.removeObserver(outputObserver) }
-        outputObserver = nil
-        output?.stop()
-        output = nil
+        for guest in guests.values { guest.link.close() }
+        guests.removeAll()
+        guestCount = 0
         if mode == .joining, activated { player.endListeningGuest() }
-        player.listeningOutputDelay = 0
-        activated = false
-        audioPhase = nil
+        stopPlayback()
         guestHostName = nil
         lastReceived = nil
-        lastCapture = nil
-        captureDeadline = nil
-        lastArtwork = nil
-        leadTime = ListeningPCM.leadTime
         clock = ListeningClockSync()
         pairingCode = nil
         credentials = nil
         failedAttempts = 0
-        lastAttempt = nil
         paired = false
         mode = .idle
         status = reason
+        if !discoveryObservers.isEmpty { refreshDiscovery() }
     }
 
-    private static func parameters() -> NWParameters {
+    private static func parameters(includePeerToPeer: Bool = true) -> NWParameters {
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true
         let parameters = NWParameters(tls: nil, tcp: tcp)
-        parameters.includePeerToPeer = true
+        parameters.includePeerToPeer = includePeerToPeer
         return parameters
     }
 
