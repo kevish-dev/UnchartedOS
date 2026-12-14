@@ -7,7 +7,7 @@ UnchartedOS is a macOS menu bar app for controlling music on the lock screen and
 [Download UnchartedOS from GitHub Releases](https://github.com/kevish-dev/UnchartedOS/releases/latest). The installer requires an **Apple silicon Mac with macOS 26.5 or later**.
 
 1. Download the macOS ARM64 ZIP from the release’s **Assets** and unzip it.
-2. Open the DMG and drag **UnchartedOS** to **Applications**.
+2. Open the DMG and drag **UnchartedOS** to **Applications**. If Finder only mounts the disk image, select **UnchartedOS** under **Locations**.
 3. Launch the app, start playing something in Spotify, Music, or a browser, then press **Control–Command–Q** to lock your Mac. Use the music-note icon in the menu bar to open Settings or Listen Together.
 
 The release uses ad hoc signing and has no Apple notarization. macOS may ask you to approve the first launch in **System Settings → Privacy & Security**. [Apple’s first-launch guidance](https://support.apple.com/en-us/102445)
@@ -30,7 +30,7 @@ The release uses ad hoc signing and has no Apple notarization. macOS may ask you
 
 - **Compact controls.** See the current track and cover, play or pause, skip tracks, and scrub when the source reports a duration. The player stays visible through brief gaps in Now Playing during track changes.
 - **Expanded artwork.** Click the cover to expand the player over an animated backdrop made from the current cover. Click it again to return to the mini player.
-- **Synced lyrics.** Click the lyrics button in the expanded player to move the artwork to the left and show lyrics alongside it. UnchartedOS highlights words when exact timings are available and follows whole lines with line-level timestamps. The player remembers your last lyrics view. Timed lyrics depend on the track and version available in the lyrics catalog. [LRCLIB](https://lrclib.net/)
+- **Synced lyrics.** Click the lyrics button in the expanded player to move the artwork to the left and show lyrics alongside it. UnchartedOS highlights words when exact timings are available and follows whole lines with line-level timestamps. Click a timed line to jump to that part of the track. The player remembers your last lyrics view. Timed lyrics depend on the track and version available in the lyrics catalog. [LRCLIB](https://lrclib.net/)
 - **Multiple displays.** Show the lock-screen player on the main display, all connected displays, or any selection of built-in and external displays. The layout adjusts to each screen and selections are remembered when displays reconnect.
 
 ## Settings
@@ -89,7 +89,7 @@ Let Xcode resolve Swift packages. Select the **UnchartedOS** scheme and **My Mac
 ./scripts/build-dmg.sh
 ```
 
-The [build script](scripts/build-dmg.sh) creates an ad hoc-signed Apple silicon Release build, verifies the DMG, and reveals it in Downloads. Change the app target’s **Version** in Xcode to update the Settings version and installer filename.
+The [build script](scripts/build-dmg.sh) creates an ad hoc-signed Apple silicon Release build, verifies the DMG, and reveals it in Downloads. Run it from a signed-in macOS desktop session so Finder can save the installer layout. Allow Finder automation if macOS prompts you. Change the app target’s **Version** in Xcode to update the Settings version and installer filename.
 
 ### Run the tests
 

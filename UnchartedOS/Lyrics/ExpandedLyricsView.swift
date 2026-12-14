@@ -34,6 +34,11 @@ struct ExpandedLyricsView: View {
                           duration: manager.duration.rounded(), source: track.bundleIdentifier)
     }
 
+    private var seekAction: ((TimeInterval) -> Void)? {
+        guard isVisible, manager.duration > 0 else { return nil }
+        return { seconds in manager.seek(to: seconds) }
+    }
+
     var body: some View {
         let query = query
         Group {
@@ -45,7 +50,8 @@ struct ExpandedLyricsView: View {
                                             paused: !isVisible || !manager.isPlaying)) { _ in
                         LyricStack(lines: loaded.lines,
                                    time: manager.position() + Double(timingLead) / 1000,
-                                   effect: effect)
+                                   effect: effect,
+                                   onSeek: seekAction)
                     }
                     .id(loaded.query)
                 }
@@ -78,6 +84,7 @@ struct LyricStack: View {
     let lines: [LyricLine]
     let time: TimeInterval
     let effect: LyricsEffect
+    var onSeek: ((TimeInterval) -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -91,7 +98,7 @@ struct LyricStack: View {
                 ScrollView {
                     LazyVStack(alignment: .center, spacing: fontSize * 0.46) {
                         ForEach(visibleLines, id: \.self) { index in
-                            lyricRow(lines[index], at: time, isCurrent: index == activeIndex, fontSize: fontSize)
+                            lyricRowButton(lines[index], isCurrent: index == activeIndex, fontSize: fontSize)
                                 .id(index)
                         }
                     }
@@ -126,7 +133,24 @@ struct LyricStack: View {
 
     private var lyricAnchor: UnitPoint { UnitPoint(x: 0.5, y: 0.38) }
 
-    private func lyricRow(_ line: LyricLine, at time: TimeInterval, isCurrent: Bool, fontSize: CGFloat) -> some View {
+    @ViewBuilder
+    private func lyricRowButton(_ line: LyricLine, isCurrent: Bool, fontSize: CGFloat) -> some View {
+        if let onSeek {
+            Button {
+                onSeek(line.timestamp)
+            } label: {
+                lyricRow(line, isCurrent: isCurrent, fontSize: fontSize)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(line.text)
+            .accessibilityHint("Jumps to this line in the song")
+        } else {
+            lyricRow(line, isCurrent: isCurrent, fontSize: fontSize)
+        }
+    }
+
+    private func lyricRow(_ line: LyricLine, isCurrent: Bool, fontSize: CGFloat) -> some View {
         let active = isCurrent && (line.end.map { time < $0 } ?? true)
         let glow = active && (effect == .glow || effect == .ripple)
         let onset = line.words.last(where: { $0.start <= time })?.start ?? line.timestamp

@@ -86,7 +86,7 @@ struct LockScreenPlayer: View {
             ExpandedLyricsView(manager: manager, service: lyricsService, isVisible: showsLyrics)
                 .opacity(showsLyrics ? 1 : 0)
                 .accessibilityHidden(!showsLyrics)
-                .allowsHitTesting(false)
+                .allowsHitTesting(showsLyrics)
         }
         .buttonStyle(.plain)
         .foregroundStyle(.white)
