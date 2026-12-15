@@ -7,7 +7,7 @@ struct UnchartedOSApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            ListeningMenuBarPanel(session: player.listeningSession)
+            ListeningMenuBarPanel(player: player)
         } label: {
             ListeningMenuBarIcon(session: player.listeningSession)
         }
@@ -31,7 +31,7 @@ private struct ListeningMenuBarIcon: View {
 }
 
 private struct ListeningMenuBarPanel: View {
-    let session: ListeningSession
+    @ObservedObject var player: LockScreenController
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -40,6 +40,18 @@ private struct ListeningMenuBarPanel: View {
                     .font(.title3.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
+                Menu {
+                    DesktopPlayerPlacementPicker(selection: $player.desktopPlayerPlacement)
+                    Button("Bring Mini Player Forward", action: player.bringDesktopPlayerForward)
+                        .disabled(player.desktopPlayerPlacement == .desktop)
+                } label: {
+                    Label("Mini Player Placement", systemImage: "macwindow.on.rectangle")
+                        .labelStyle(.iconOnly)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Mini player placement")
+                .disabled(!player.showsDesktopPlayer)
                 SettingsLink {
                     Label("Settings", systemImage: "gearshape")
                         .labelStyle(.iconOnly)
@@ -57,7 +69,7 @@ private struct ListeningMenuBarPanel: View {
                 .keyboardShortcut("q")
                 .help("Quit UnchartedOS")
             }
-            ListeningSettings(session: session)
+            ListeningSettings(session: player.listeningSession)
                 .padding(14)
                 .glassEffect(.regular, in: .rect(cornerRadius: 18))
         }

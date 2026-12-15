@@ -81,6 +81,42 @@ final class UnchartedOSTests: XCTestCase {
     }
 
     @MainActor
+    func testDesktopPlayerPreservesItsDraggedPositionWhenExpanding() throws {
+        let laptop = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let ultrawide = CGRect(x: -3440, y: -140, width: 3440, height: 1440)
+
+        for screen in [laptop, ultrawide] {
+            let visible = CGRect(x: screen.minX, y: screen.minY + 56,
+                                 width: screen.width - 84, height: screen.height - 80)
+            let defaultLayout = PlayerLayout(screen: screen, desktopVisibleFrame: visible)
+            let corner = defaultLayout.frame(in: screen, expanded: false)
+            XCTAssertEqual(corner.maxX, visible.maxX - 24)
+            XCTAssertEqual(corner.minY, visible.minY + 24)
+
+            let origin = CGPoint(x: visible.midX - 70, y: visible.midY + 50)
+            let layout = PlayerLayout(screen: screen, desktopVisibleFrame: visible, desktopCompactOrigin: origin)
+            let compact = layout.frame(in: screen, expanded: false)
+            let full = layout.frame(in: screen, expanded: true)
+            XCTAssertTrue(visible.contains(compact))
+            XCTAssertEqual(compact.origin, origin)
+            let offEdge = CGPoint(x: visible.maxX, y: visible.minY - 10)
+            let clamped = PlayerLayout(screen: screen, desktopVisibleFrame: visible, desktopCompactOrigin: offEdge)
+                .frame(in: screen, expanded: false)
+            XCTAssertEqual(clamped.maxX, visible.maxX)
+            XCTAssertEqual(clamped.minY, visible.minY)
+            XCTAssertEqual(full, screen)
+            XCTAssertEqual(layout.frame(in: screen, expanded: true, lyrics: true), screen)
+
+            let bounds = CGRect(origin: .zero, size: full.size)
+            let origins = try XCTUnwrap(layout.desktopCardOrigins(in: bounds))
+            XCTAssertEqual(origins.compact.x + screen.minX, compact.midX)
+            XCTAssertEqual(bounds.maxY - origins.compact.y + screen.minY, compact.minY)
+            XCTAssertEqual(origins.expanded.x, bounds.midX)
+            XCTAssertNil(layout.desktopCardOrigins(in: CGRect(origin: .zero, size: compact.size)))
+        }
+    }
+
+    @MainActor
     func testTemporaryNowPlayingGapKeepsThePlayerMounted() async {
         let manager = PlaybackManager()
         manager.update(.init(title: "First track", isPlaying: true))

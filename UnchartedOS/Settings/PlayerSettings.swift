@@ -29,7 +29,7 @@ private enum SettingsSection: String, CaseIterable, Identifiable {
 
     var searchTerms: [String] {
         switch self {
-        case .general: ["launch at login", "startup", "version"]
+        case .general: ["launch at login", "startup", "version", "desktop mini player", "widget", "always on top"]
         case .lockScreen: ["show music", "keep display awake", "show player on", "selected displays", "monitor"]
         case .appearance: ["player glass variant", "liquid glass"]
         case .lyrics: ["lyrics effect", "lyrics timing", "sync", "preview"]
@@ -160,6 +160,14 @@ struct PlayerSettings: View {
         case .general:
             SettingsGroup {
                 LaunchAtLoginSetting()
+                Divider()
+                Toggle("Show desktop mini player", isOn: $player.showsDesktopPlayer)
+                DesktopPlayerPlacementPicker(selection: $player.desktopPlayerPlacement)
+                    .pickerStyle(.menu)
+                    .disabled(!player.showsDesktopPlayer)
+                Text("Drag the title area to move the mini player. Click the cover to expand or collapse it.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
                     Divider()
                     LabeledContent("Version", value: version)
@@ -169,7 +177,7 @@ struct PlayerSettings: View {
             lockScreenPane
         case .appearance:
             SettingsGroup {
-                Picker("Lock-screen glass variant", selection: $glassVariant) {
+                Picker("Player glass variant", selection: $glassVariant) {
                     ForEach(LiquidGlassVariant.allCases) { variant in
                         Text("Variant \(variant.rawValue)").tag(variant)
                     }
@@ -308,5 +316,17 @@ private struct SettingsSidebarRow: View {
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         .onHover { isHovered = $0 }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: isHovered)
+    }
+}
+
+struct DesktopPlayerPlacementPicker: View {
+    @Binding var selection: DesktopPlayerPlacement
+
+    var body: some View {
+        Picker("Mini player placement", selection: $selection) {
+            ForEach(DesktopPlayerPlacement.allCases) { placement in
+                Text(placement.title).tag(placement)
+            }
+        }
     }
 }

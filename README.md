@@ -1,6 +1,6 @@
 # UnchartedOS
 
-UnchartedOS is a macOS menu bar app for controlling music on the lock screen and listening in sync across Macs. Expand the player for animated album artwork and synced lyrics, or start a **Listen Together** session and share your Mac’s audio with up to eight guests.
+UnchartedOS is a macOS menu bar app for controlling music from the desktop or lock screen and listening in sync across Macs. Expand the player for animated album artwork and synced lyrics, or start a **Listen Together** session and share your Mac’s audio with up to eight guests.
 
 ## Download and install
 
@@ -8,7 +8,7 @@ UnchartedOS is a macOS menu bar app for controlling music on the lock screen and
 
 1. Download the macOS ARM64 ZIP from the release’s **Assets** and unzip it.
 2. Open the DMG and drag **UnchartedOS** to **Applications**. If Finder only mounts the disk image, select **UnchartedOS** under **Locations**.
-3. Launch the app, start playing something in Spotify, Music, or a browser, then press **Control–Command–Q** to lock your Mac. Use the music-note icon in the menu bar to open Settings or Listen Together.
+3. Launch the app and play something in Spotify, Music, or a browser. Reveal the desktop to see the mini player, or press **Control–Command–Q** to use the lock-screen player. Open Settings or Listen Together from the UnchartedOS menu bar icon.
 
 The release uses ad hoc signing and has no Apple notarization. macOS may ask you to approve the first launch in **System Settings → Privacy & Security**. [Apple’s first-launch guidance](https://support.apple.com/en-us/102445)
 
@@ -26,6 +26,16 @@ The release uses ad hoc signing and has no Apple notarization. macOS may ask you
 
 ![Expanded player with album art and controls on the left and synced lyrics on the right](docs/screenshots/expanded-lyrics.png)
 
+## Desktop player
+
+Drag the mini player by its title or artist area to move it around the desktop and between connected displays. UnchartedOS remembers where you leave it. Click the album cover to expand on that display, open synced lyrics with the lyrics button, and click the cover again to collapse.
+
+Choose **Mini player placement** in **Settings → General** or from the window icon in the menu bar panel.
+
+- **On Desktop** keeps the player behind app windows.
+- **Regular Window** lets you click the player to bring it forward or select another app window to cover it. Use **Bring Mini Player Forward** from the menu bar panel if it is fully covered.
+- **Always on Top** keeps the player above regular app windows.
+
 ## Lock-screen player
 
 - **Compact controls.** See the current track and cover, play or pause, skip tracks, and scrub when the source reports a duration. The player stays visible through brief gaps in Now Playing during track changes.
@@ -39,9 +49,9 @@ Open Settings from the menu bar panel. The sidebar is searchable and uses native
 
 | Section | Controls |
 | --- | --- |
-| **General** | Enable **Launch at login** and see the installed app version. |
+| **General** | Show the desktop mini player, choose its placement, enable **Launch at login**, and check the installed version. |
 | **Lock Screen** | Toggle the player, choose displays, and enable **Keep display awake** while the player is visible. |
-| **Appearance** | Preview and choose from 20 lock-screen glass variants. |
+| **Appearance** | Preview and choose from 20 player glass variants. |
 | **Lyrics** | Preview **Stack**, **Focus**, **Glow**, and **Ripple**. Use **Lyrics timing** to bring late lyrics forward or early lyrics back. |
 | **Artwork** | Enable the **Spotify cover artwork** upgrade. YouTube thumbnail upgrades run automatically for supported browser playback. |
 | **Listen Together** | Find a nearby host, host a session, or adjust the guest’s speaker timing. |
@@ -60,7 +70,7 @@ One Mac hosts and up to **eight guest Macs** can join the same session. The menu
 1. On the host, open the UnchartedOS menu bar panel and click **Host**. Keep the six-digit code handy. It stays visible as guests join.
 2. On each guest Mac, pause local audio and open **Listen Together**. Select the host under **Nearby Macs**, enter the host’s code, and click **Join**.
 3. Play audio on the host from Spotify, Music, YouTube, or another app. Listen Together shares the host’s system audio. Allow **Local Network** access on participating Macs and **System Audio Recording** on the host when macOS prompts you.
-4. Guests can join mid-song or leave independently. The host’s **Stop Hosting** button ends the session for everyone. When the source supports Now Playing, guests can see the host’s track and send playback commands from their lock screens.
+4. Guests can join mid-song or leave independently. The host’s **Stop Hosting** button ends the session for everyone. When the source supports Now Playing, guests can see the host’s track and control playback from their desktop or lock screen.
 
 ### Sync and troubleshooting
 

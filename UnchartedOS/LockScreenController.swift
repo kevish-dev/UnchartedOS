@@ -34,6 +34,27 @@ final class LockScreenController: NSObject, NSApplicationDelegate, ObservableObj
         }
     }
 
+    @Published var showsDesktopPlayer = UserDefaults.standard.object(forKey: "showDesktopPlayer") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(showsDesktopPlayer, forKey: "showDesktopPlayer")
+            updatePanel()
+        }
+    }
+
+    @Published var desktopPlayerPlacement = DesktopPlayerPlacement(
+        rawValue: UserDefaults.standard.string(forKey: "desktopPlayerPlacement") ?? ""
+    ) ?? .desktop {
+        didSet {
+            UserDefaults.standard.set(desktopPlayerPlacement.rawValue, forKey: "desktopPlayerPlacement")
+            updateDesktopPlayer()
+        }
+    }
+
+    func bringDesktopPlayerForward() {
+        guard showsDesktopPlayer, !isLocked else { return }
+        desktopPlayer.bringForward()
+    }
+
     @Published var upgradesSpotifyArtwork = UserDefaults.standard.object(forKey: "upgradesSpotifyArtwork") as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(upgradesSpotifyArtwork, forKey: "upgradesSpotifyArtwork")
@@ -91,6 +112,7 @@ final class LockScreenController: NSObject, NSApplicationDelegate, ObservableObj
     private let manager = PlaybackManager()
     private(set) lazy var listeningSession = ListeningSession(player: manager)
     private let lyricsService = LyricsService()
+    private lazy var desktopPlayer = DesktopPlayerController(manager: manager, lyricsService: lyricsService)
     private var displaySleepAssertion: IOPMAssertionID?
     private var panels: [String: DisplayPanel] = [:]
     private var isLocked = false
@@ -115,6 +137,7 @@ final class LockScreenController: NSObject, NSApplicationDelegate, ObservableObj
 
     func applicationWillTerminate(_ notification: Notification) {
         listeningSession.leave()
+        desktopPlayer.update(isVisible: false, placement: desktopPlayerPlacement)
         setDisplayAwake(false)
         DistributedNotificationCenter.default().removeObserver(self)
         NotificationCenter.default.removeObserver(self)
@@ -131,7 +154,12 @@ final class LockScreenController: NSObject, NSApplicationDelegate, ObservableObj
         updatePanel()
     }
 
+    private func updateDesktopPlayer() {
+        desktopPlayer.update(isVisible: showsDesktopPlayer && !isLocked, placement: desktopPlayerPlacement)
+    }
+
     @objc private func updatePanel() {
+        updateDesktopPlayer()
         let screens = NSScreen.screens.compactMap { screen in
             Self.displayID(for: screen).map { (id: $0, screen: screen) }
         }
@@ -166,7 +194,7 @@ final class LockScreenController: NSObject, NSApplicationDelegate, ObservableObj
             panel.screenFrame = frame
             if layout != panel.layout {
                 panel.layout = layout
-                let view = LockScreenPlayer(
+                let view = NowPlayingPlayer(
                     manager: manager, layout: layout, lyricsService: lyricsService,
                     resize: { [weak self, weak panel] expanded, lyrics in
                         guard let self, let panel, self.panels[id] === panel else { return }
@@ -180,7 +208,7 @@ final class LockScreenController: NSObject, NSApplicationDelegate, ObservableObj
                         self.setBackdrop(visible, on: panel)
                     }
                 )
-                if let host = panel.player.contentView as? NSHostingView<LockScreenPlayer> {
+                if let host = panel.player.contentView as? NSHostingView<NowPlayingPlayer> {
                     host.rootView = view
                 } else {
                     let host = NSHostingView(rootView: view)
