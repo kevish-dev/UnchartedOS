@@ -9,26 +9,25 @@
       content="Control music from your Mac desktop and Lock Screen, follow synced lyrics and listen together across nearby Macs."
     />
     <link rel="icon" href="assets/icon.png" />
-    <link
-      rel="preload"
-      href="assets/manrope.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
     <link rel="stylesheet" href="style.css" />
+    <script defer src="assets/gsap.min.js"></script>
+    <script defer src="assets/ScrollTrigger.min.js"></script>
+    <script defer src="motion.js"></script>
     <script defer src="player.js"></script>
   </head>
   <body>
     <main>
       <section id="home" class="hero">
+        <div class="landscape" aria-hidden="true"></div>
         <header>
           <a class="brand" href="#home"
             ><img src="assets/icon.png" alt="" />UnchartedOS</a
           >
           <nav aria-label="Main">
-            <a href="#features">Features</a
-            ><a href="#together">Listen Together</a><a href="#faq">FAQ</a>
+            <a href="#features">Features</a>
+            <a href="#how-to-use">How to use</a>
+            <a href="#together">Listen Together</a>
+            <a href="#faq">FAQ</a>
           </nav>
           <a class="github" href="https://github.com/kevish-dev/UnchartedOS"
             ><img src="assets/github-logo-fill.svg" alt="" />GitHub<img
@@ -37,17 +36,21 @@
           /></a>
         </header>
         <div class="intro">
-          <h1>Your music, <em>in focus.</em></h1>
+          <h1><span>Your music,</span> <em>in focus.</em></h1>
           <p>
             A native macOS player for your desktop and Lock Screen.<br />
             Follow synced lyrics and listen together across Macs.
           </p>
           <a
             class="download"
-            href="https://github.com/kevish-dev/UnchartedOS/releases/latest"
+            href="downloads/UnchartedOS-1.2.0-arm64.dmg"
+            download
             ><img src="assets/apple-logo-fill.svg" alt="" />Download for Mac</a
           >
-          <small>macOS 26.5+ &nbsp;·&nbsp; Apple silicon</small>
+          <small
+            >v1.2.0 DMG &nbsp;·&nbsp; macOS 26.5+ &nbsp;·&nbsp; Apple
+            silicon</small
+          >
         </div>
         <div class="demo">
           <div
@@ -56,23 +59,28 @@
             aria-label="Silent player preview"
             data-mode="mini"
           >
+            <div class="ambience" aria-hidden="true">
+              <img src="assets/sunset.webp" alt="" />
+            </div>
+            <div class="glint" aria-hidden="true"></div>
             <div class="info">
               <button class="cover" aria-label="Expand artwork">
                 <img src="assets/sunset.webp" alt="" />
               </button>
-              <div aria-live="polite">
+              <div class="track" aria-live="polite" aria-atomic="true">
                 <strong>Afterglow</strong><span>Atlas Lane</span>
               </div>
               <div class="wave" aria-hidden="true">
                 <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
               </div>
             </div>
-            <div class="lines" hidden></div>
+            <div class="lines" inert></div>
             <div class="timeline">
               <span id="elapsed">1:24</span>
               <input
                 type="range"
                 aria-label="Preview position"
+                step="any"
                 min="0"
                 max="232"
                 value="84"
@@ -93,6 +101,7 @@
           </div>
           <div class="modes" role="group" aria-label="Preview mode">
             <button aria-pressed="true" data-view="mini">
+              <span class="selection" aria-hidden="true"></span>
               <img src="assets/picture-in-picture.svg" alt="" />Mini Player
             </button>
             <button aria-pressed="false" data-view="art">
@@ -110,6 +119,8 @@
           <img
             loading="lazy"
             src="assets/artwork.webp"
+            width="1500"
+            height="975"
             alt="Expanded album cover and playback controls on the Mac Lock Screen"
           />
           <div>
@@ -129,6 +140,8 @@
           <img
             loading="lazy"
             src="assets/lyrics.webp"
+            width="1500"
+            height="975"
             alt="The native player highlighting a timed line beside the album artwork"
           />
           <div>
@@ -144,8 +157,64 @@
           </div>
         </article>
       </section>
+      <section class="wrap guide" id="how-to-use" aria-labelledby="guide-title">
+        <div>
+          <img class="app-icon" src="assets/icon.png" alt="" />
+          <h2 id="guide-title">How to use <em>UnchartedOS.</em></h2>
+          <a
+            class="download"
+            href="downloads/UnchartedOS-1.2.0-arm64.dmg"
+            download
+          >
+            <img src="assets/apple-logo-fill.svg" alt="" />Download DMG
+          </a>
+          <small>
+            <a
+              href="https://github.com/kevish-dev/UnchartedOS/releases/tag/v1.2.0"
+              >Version 1.2.0</a
+            >
+            &nbsp;·&nbsp; 3.3 MB &nbsp;·&nbsp; Apple silicon
+          </small>
+        </div>
+        <ol>
+          <li>
+            <h3>Install the app</h3>
+            <p>
+              Open the downloaded DMG, drag UnchartedOS into Applications, then
+              launch it from there. Look for its icon in the menu bar.
+            </p>
+          </li>
+          <li>
+            <h3>Play a track</h3>
+            <p>
+              Start a song in Spotify, Apple Music or your browser. Show your
+              desktop to find the mini player. Drag the song title to move it.
+            </p>
+          </li>
+          <li>
+            <h3>Follow the lyrics</h3>
+            <p>
+              Click the cover to expand the player, then click the lyrics
+              button. Select a timed line to jump to it, or click the cover
+              again to return to the mini player.
+            </p>
+          </li>
+          <li>
+            <h3>Control playback while locked</h3>
+            <p>
+              Press <kbd>Control</kbd> + <kbd>Command</kbd> + <kbd>Q</kbd> to
+              lock your Mac. Use the Lock Screen player to pause, skip or scrub
+              through the track.
+            </p>
+          </li>
+        </ol>
+      </section>
       <section id="together">
-        <img src="assets/users-three.svg" alt="" />
+        <div class="signal" aria-hidden="true">
+          <div></div>
+          <img src="assets/users-three.svg" alt="" />
+          <div></div>
+        </div>
         <h2>Listen <em>together.</em></h2>
         <p>
           Play audio on one Mac and invite up to eight more to join in sync on
@@ -165,18 +234,11 @@
             </p>
           </details>
           <details>
-            <summary>How do I install UnchartedOS?</summary>
+            <summary>What if macOS blocks the first launch?</summary>
             <p>
-              Download the macOS ARM64 ZIP from
-              <a
-                href="https://github.com/kevish-dev/UnchartedOS/releases/latest"
-                >GitHub Releases</a
-              >. Unzip it, open the DMG and drag UnchartedOS into Applications.
-            </p>
-            <p>
-              The app is ad hoc signed and hasn’t been notarized by Apple. macOS
-              may ask you to approve the first launch in Privacy &amp; Security.
-              See
+              UnchartedOS is ad hoc signed and hasn’t been notarized by Apple.
+              If you trust the source, review the prompt in System Settings →
+              Privacy &amp; Security after trying to open the app. See
               <a href="https://support.apple.com/en-us/102445"
                 >Apple’s guidance</a
               >.
@@ -228,9 +290,7 @@
           /></a>
         </p>
       </div>
-      <a href="https://github.com/kevish-dev/UnchartedOS/releases/latest"
-        >Download for Mac</a
-      >
+      <a href="downloads/UnchartedOS-1.2.0-arm64.dmg" download>Download DMG</a>
       <a href="https://github.com/kevish-dev/UnchartedOS/issues">Support</a>
       <a href="#home" aria-label="Back to top"
         ><img src="assets/arrow-up.svg" alt=""
