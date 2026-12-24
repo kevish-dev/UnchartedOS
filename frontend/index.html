@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UnchartedOS — Music controls for Mac</title>
+    <meta
+      name="description"
+      content="Control music from your Mac desktop and Lock Screen, follow synced lyrics and listen together across nearby Macs."
+    />
+    <link rel="icon" href="assets/icon.png" />
+    <link
+      rel="preload"
+      href="assets/manrope.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="player.js"></script>
+  </head>
+  <body>
+    <main>
+      <section id="home" class="hero">
+        <header>
+          <a class="brand" href="#home"
+            ><img src="assets/icon.png" alt="" />UnchartedOS</a
+          >
+          <nav aria-label="Main">
+            <a href="#features">Features</a
+            ><a href="#together">Listen Together</a><a href="#faq">FAQ</a>
+          </nav>
+          <a class="github" href="https://github.com/kevish-dev/UnchartedOS"
+            ><img src="assets/github-logo-fill.svg" alt="" />GitHub<img
+              src="assets/arrow-up-right.svg"
+              alt=""
+          /></a>
+        </header>
+        <div class="intro">
+          <h1>Your music, <em>in focus.</em></h1>
+          <p>
+            A native macOS player for your desktop and Lock Screen.<br />
+            Follow synced lyrics and listen together across Macs.
+          </p>
+          <a
+            class="download"
+            href="https://github.com/kevish-dev/UnchartedOS/releases/latest"
+            ><img src="assets/apple-logo-fill.svg" alt="" />Download for Mac</a
+          >
+          <small>macOS 26.5+ &nbsp;·&nbsp; Apple silicon</small>
+        </div>
+        <div class="demo">
+          <div
+            class="player"
+            role="group"
+            aria-label="Silent player preview"
+            data-mode="mini"
+          >
+            <div class="info">
+              <button class="cover" aria-label="Expand artwork">
+                <img src="assets/sunset.webp" alt="" />
+              </button>
+              <div aria-live="polite">
+                <strong>Afterglow</strong><span>Atlas Lane</span>
+              </div>
+              <div class="wave" aria-hidden="true">
+                <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+              </div>
+            </div>
+            <div class="lines" hidden></div>
+            <div class="timeline">
+              <span id="elapsed">1:24</span>
+              <input
+                type="range"
+                aria-label="Preview position"
+                min="0"
+                max="232"
+                value="84"
+              />
+              <span id="remaining">−2:28</span>
+            </div>
+            <div class="controls">
+              <button aria-label="Previous track" id="prev">
+                <img src="assets/rewind-fill.svg" alt="" />
+              </button>
+              <button aria-label="Pause silent preview" id="toggle">
+                <img src="assets/pause-fill.svg" alt="" />
+              </button>
+              <button aria-label="Next track" id="next">
+                <img src="assets/fast-forward-fill.svg" alt="" />
+              </button>
+            </div>
+          </div>
+          <div class="modes" role="group" aria-label="Preview mode">
+            <button aria-pressed="true" data-view="mini">
+              <img src="assets/picture-in-picture.svg" alt="" />Mini Player
+            </button>
+            <button aria-pressed="false" data-view="art">
+              <img src="assets/vinyl-record.svg" alt="" />Artwork
+            </button>
+            <button aria-pressed="false" data-view="lyrics">
+              <img src="assets/quotes.svg" alt="" />Lyrics
+            </button>
+          </div>
+        </div>
+      </section>
+      <section id="features" class="wrap">
+        <h2>From a glance to <em>full screen.</em></h2>
+        <article>
+          <img
+            loading="lazy"
+            src="assets/artwork.webp"
+            alt="Expanded album cover and playback controls on the Mac Lock Screen"
+          />
+          <div>
+            <h3>Give the artwork room.</h3>
+            <p>
+              Drag the mini player anywhere on your desktop. Click the cover to
+              fill your display with an animated backdrop drawn from the album
+              art.
+            </p>
+            <p>
+              Prefer a smaller view? Choose from 20 glass finishes and keep the
+              player above your windows or tucked behind them.
+            </p>
+          </div>
+        </article>
+        <article>
+          <img
+            loading="lazy"
+            src="assets/lyrics.webp"
+            alt="The native player highlighting a timed line beside the album artwork"
+          />
+          <div>
+            <h3>Jump to your favorite line.</h3>
+            <p>
+              Follow the words as they light up beside the cover. Click a timed
+              line to hear that part again.
+            </p>
+            <p>
+              Pick Stack, Focus, Glow or Ripple, then fine-tune the timing to
+              match what you hear.
+            </p>
+          </div>
+        </article>
+      </section>
+      <section id="together">
+        <img src="assets/users-three.svg" alt="" />
+        <h2>Listen <em>together.</em></h2>
+        <p>
+          Play audio on one Mac and invite up to eight more to join in sync on
+          the same local network.
+        </p>
+        <a href="https://github.com/kevish-dev/UnchartedOS#listen-together"
+          >Set up a session <img src="assets/arrow-up-right.svg" alt=""
+        /></a>
+      </section>
+      <section class="wrap faq" id="faq">
+        <h2>Common <em>questions.</em></h2>
+        <div>
+          <details>
+            <summary>Will it run on my Mac?</summary>
+            <p>
+              You'll need a Mac with Apple silicon running macOS 26.5 or later.
+            </p>
+          </details>
+          <details>
+            <summary>How do I install UnchartedOS?</summary>
+            <p>
+              Download the macOS ARM64 ZIP from
+              <a
+                href="https://github.com/kevish-dev/UnchartedOS/releases/latest"
+                >GitHub Releases</a
+              >. Unzip it, open the DMG and drag UnchartedOS into Applications.
+            </p>
+            <p>
+              The app is ad hoc signed and hasn’t been notarized by Apple. macOS
+              may ask you to approve the first launch in Privacy &amp; Security.
+              See
+              <a href="https://support.apple.com/en-us/102445"
+                >Apple’s guidance</a
+              >.
+            </p>
+          </details>
+          <details>
+            <summary>Which music apps work?</summary>
+            <p>
+              Start playback in Spotify, Apple Music or a browser. UnchartedOS
+              uses macOS Now Playing, so the controls and artwork available
+              depend on the source.
+            </p>
+          </details>
+          <details>
+            <summary>Why are some lyrics missing?</summary>
+            <p>
+              Timed lyrics depend on the version available in LRCLIB. Some songs
+              have word timing, others have line timing, and some have no synced
+              lyrics yet.
+            </p>
+          </details>
+          <details>
+            <summary>What does Listen Together share?</summary>
+            <p>
+              Guests hear the host Mac’s system audio, including sounds from
+              other apps. Each Mac needs Local Network access, and the host
+              needs System Audio Recording permission.
+            </p>
+          </details>
+          <details>
+            <summary>Does the website preview play sound?</summary>
+            <p>
+              The preview is silent. Try switching tracks, clicking a lyric or
+              dragging the timeline to see how the controls work.
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <div class="credit">
+        <a class="brand" href="#home"
+          ><img src="assets/icon.png" alt="" />UnchartedOS</a
+        >
+        <p>
+          Created by me,
+          <a href="https://kevish.dev" rel="author"
+            >Kevish Sewliya<img src="assets/arrow-up-right.svg" alt=""
+          /></a>
+        </p>
+      </div>
+      <a href="https://github.com/kevish-dev/UnchartedOS/releases/latest"
+        >Download for Mac</a
+      >
+      <a href="https://github.com/kevish-dev/UnchartedOS/issues">Support</a>
+      <a href="#home" aria-label="Back to top"
+        ><img src="assets/arrow-up.svg" alt=""
+      /></a>
+    </footer>
+  </body>
+</html>
