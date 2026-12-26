@@ -165,6 +165,30 @@ h1 em {
   margin: clamp(15px, 2.4svh, 32px) auto clamp(23px, 3.5svh, 48px);
   text-wrap: balance;
 }
+.download-actions {
+  display: flex;
+  gap: clamp(12px, 2vw, 26px);
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.install-link {
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  padding-block: 10px;
+  gap: 6px;
+}
+.install-link:hover,
+.install-link:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.install-link img {
+  width: 18px;
+}
+.download-actions .install-link img {
+  transform: rotate(180deg);
+}
 .download {
   color: white;
   background: #11121a;
@@ -458,54 +482,175 @@ h3 {
   font-size: clamp(32px, 3.1vw, 52px);
 }
 article p,
-.guide li p,
+.instructions li p,
+.install-intro,
 details p {
   max-width: 45ch;
   font-size: 17px;
   margin-top: 18px;
   color: #515464;
 }
-.guide {
+.instructions {
   display: grid;
   grid-template-columns: 2fr 3fr;
   gap: 8%;
-  border-top: 1px solid #171c3025;
+}
+#how-to-install {
+  background: linear-gradient(135deg, #e0e5fa, #f5eef3 55%, #fbe6db);
+  padding-block: clamp(56px, 6vw, 92px);
+}
+.install-intro {
+  margin: 20px 0 28px;
+}
+.instructions strong {
+  color: var(--ink);
+  font-weight: 750;
+}
+#how-to-install :is(p, small) a {
+  display: inline;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#how-to-install ol {
+  container-type: inline-size;
+}
+.alert-example {
+  display: grid;
+  gap: 18px;
+  align-items: center;
+  margin: 16px 0 22px;
+}
+.instructions .alert-example p:first-child {
+  margin-top: 0;
+}
+@container (min-width: 510px) {
+  .alert-example {
+    grid-template-columns: 1fr 48%;
+    gap: 24px;
+  }
+}
+@media (min-width: 851px) and (min-height: 620px) {
+  #how-to-install .instructions > :first-child {
+    position: sticky;
+    align-self: start;
+    top: 48px;
+  }
+}
+.install-shot {
+  display: block;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: #394068;
+  cursor: zoom-in;
+}
+.install-shot:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.install-shot > img {
+  display: inline;
+  width: 16px;
+  vertical-align: middle;
+}
+.shot-frame {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 1px #171c3014,
+    0 6px 16px #19142312;
+  margin-bottom: 10px;
+}
+.shot-frame img {
+  width: 100%;
+  height: auto;
+}
+.shot-frame::after {
+  content: "";
+  position: absolute;
+  border-radius: 7px;
+  outline: 2px solid #3045bc;
+  box-shadow: 0 0 0 4px #ffffffcc;
+}
+.warning-shot {
+  width: min(100%, 290px);
+  justify-self: center;
+}
+.warning-shot .shot-frame::after {
+  inset: 80.5% 51% 6.5% 5.5%;
+}
+.settings-shot {
+  margin-top: 20px;
+}
+/* Show the Security rows inline and keep the full 1430 × 1226 window linked. */
+.settings-shot .shot-frame {
+  aspect-ratio: 1000 / 370;
+}
+.settings-shot .shot-frame img {
+  width: 143%;
+  transform: translate(-30.07%, -46.49%);
+}
+.settings-shot .shot-frame::after {
+  inset: 49% 5.5% 37% 73.5%;
+}
+/* Magnify the button in place when the full row would make its label tiny. */
+@container (max-width: 450px) {
+  .settings-shot .shot-frame::after {
+    inset: 56.2% 2% auto auto;
+    transform: translateY(-50%);
+    width: min(31%, 112px);
+    aspect-ratio: 223 / 62;
+    background: url(assets/open-anyway.png) 96% 64.18% / 641.26% auto no-repeat;
+  }
+}
+@media (max-width: 500px) {
+  .settings-shot {
+    margin-inline-start: calc(-2.25rem - 12px);
+  }
+}
+.install-note {
+  margin-top: 14px;
+  border-left: 3px solid #ac5535;
+  padding-left: 16px;
+  font-size: 15px;
+  color: #493936;
 }
 .app-icon {
   width: 72px;
   border-radius: 24%;
   box-shadow: 0 6px 16px #1914231c;
 }
-.guide h2 {
+.instructions h2 {
   text-align: left;
-  margin: 24px 0 32px;
+  margin-bottom: 16px;
 }
-.guide h2 em {
+.app-icon + h2 {
+  margin-top: 24px;
+}
+.instructions h2 em {
   display: block;
 }
-.guide small a {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.guide ol {
+.instructions ol {
   display: grid;
   gap: 32px;
   margin: 0;
   padding-left: 2.25em;
   list-style-type: decimal-leading-zero;
 }
-.guide li {
+.instructions li {
   padding-left: 12px;
 }
-.guide li::marker {
+.instructions li::marker {
   font-variant-numeric: tabular-nums;
   color: #646481;
 }
-.guide h3 {
+.instructions h3 {
   font-size: clamp(21px, 1.8vw, 28px);
   letter-spacing: -0.04em;
 }
-.guide li p {
+.instructions li p {
   max-width: 56ch;
   margin-top: 10px;
 }
@@ -666,11 +811,11 @@ footer .brand {
   article p {
     max-width: 64ch;
   }
-  .guide {
+  .instructions {
     grid-template-columns: 1fr;
     gap: 48px;
   }
-  .guide li p {
+  .instructions li p {
     max-width: 64ch;
   }
   .faq {
@@ -711,6 +856,9 @@ footer .brand {
   .download {
     font-size: 16px;
     padding: 13px 22px;
+  }
+  .download-actions .install-link {
+    font-size: 14px;
   }
   .hero {
     --space: clamp(36px, 6svh, 72px);
@@ -756,10 +904,28 @@ footer .brand {
   }
 }
 @media (max-width: 380px) {
-  .guide li {
+  .settings-shot {
+    margin-inline-start: calc(-2.25rem - 4px);
+  }
+  .download-actions {
+    gap: 10px;
+  }
+  .download-actions .download {
+    padding-inline: 14px;
+    font-size: 14px;
+    gap: 5px;
+  }
+  .download-actions .install-link {
+    font-size: 13px;
+    gap: 3px;
+  }
+  .download-actions .install-link img {
+    width: 15px;
+  }
+  .instructions li {
     padding-left: 4px;
   }
-  .guide li p {
+  .instructions li p {
     font-size: 16px;
   }
   .modes img {

@@ -41,12 +41,18 @@
             A native macOS player for your desktop and Lock Screen.<br />
             Follow synced lyrics and listen together across Macs.
           </p>
-          <a
-            class="download"
-            href="downloads/UnchartedOS-1.2.0-arm64.dmg"
-            download
-            ><img src="assets/apple-logo-fill.svg" alt="" />Download for Mac</a
-          >
+          <div class="download-actions">
+            <a
+              class="download"
+              href="downloads/UnchartedOS-1.2.0-arm64.dmg"
+              download
+              ><img src="assets/apple-logo-fill.svg" alt="" />Download for
+              Mac</a
+            >
+            <a class="install-link" href="#how-to-install">
+              How to install <img src="assets/arrow-up.svg" alt="" />
+            </a>
+          </div>
           <small
             >v1.2.0 DMG &nbsp;·&nbsp; macOS 26.5+ &nbsp;·&nbsp; Apple
             silicon</small
@@ -157,31 +163,147 @@
           </div>
         </article>
       </section>
-      <section class="wrap guide" id="how-to-use" aria-labelledby="guide-title">
-        <div>
-          <img class="app-icon" src="assets/icon.png" alt="" />
-          <h2 id="guide-title">How to use <em>UnchartedOS.</em></h2>
-          <a
-            class="download"
-            href="downloads/UnchartedOS-1.2.0-arm64.dmg"
-            download
-          >
-            <img src="assets/apple-logo-fill.svg" alt="" />Download DMG
-          </a>
-          <small>
+      <section id="how-to-install" aria-labelledby="install-title">
+        <div class="wrap instructions">
+          <div>
+            <img class="app-icon" src="assets/icon.png" alt="" />
+            <h2 id="install-title">How to install <em>UnchartedOS.</em></h2>
+            <p class="install-intro">
+              This release lacks an Apple Developer ID signature and hasn’t been
+              notarized by Apple. macOS may block the first launch.
+            </p>
             <a
-              href="https://github.com/kevish-dev/UnchartedOS/releases/tag/v1.2.0"
-              >Version 1.2.0</a
+              class="download"
+              href="downloads/UnchartedOS-1.2.0-arm64.dmg"
+              download
             >
-            &nbsp;·&nbsp; 3.3 MB &nbsp;·&nbsp; Apple silicon
-          </small>
+              <img src="assets/apple-logo-fill.svg" alt="" />Download DMG
+            </a>
+            <small>
+              <a
+                href="https://github.com/kevish-dev/UnchartedOS/releases/tag/v1.2.0"
+                >Version 1.2.0</a
+              >
+              &nbsp;·&nbsp; 3.3 MB &nbsp;·&nbsp; Apple silicon
+            </small>
+          </div>
+          <div>
+            <ol>
+              <li>
+                <h3>Copy the app to Applications</h3>
+                <p>
+                  Open the downloaded DMG. In the window that appears, drag the
+                  <strong>UnchartedOS</strong> app icon onto the
+                  <strong>Applications</strong> folder.
+                </p>
+              </li>
+              <li>
+                <h3>Open UnchartedOS from Applications</h3>
+                <p>
+                  In Finder, open <strong>Applications</strong> and double-click
+                  <strong>UnchartedOS</strong>. If its icon appears in the menu
+                  bar, you’re ready to <a href="#how-to-use">use the player</a>.
+                </p>
+              </li>
+              <li>
+                <h3>If macOS can’t verify the app</h3>
+                <div class="alert-example">
+                  <div>
+                    <p>
+                      Choose <strong>Done</strong> to keep the app.
+                      <strong>Move to Trash</strong> removes it.
+                    </p>
+                    <p>
+                      <a href="https://support.apple.com/en-us/102445"
+                        >Apple’s screenshots</a
+                      >
+                      show “Example App.” Look for <strong>UnchartedOS</strong>
+                      on your Mac.
+                    </p>
+                  </div>
+                  <a
+                    class="install-shot warning-shot"
+                    href="assets/verification-alert.png"
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    <span class="shot-frame">
+                      <img
+                        src="assets/verification-alert.png"
+                        loading="lazy"
+                        width="520"
+                        height="464"
+                        alt="macOS verification alert with Done highlighted to the left of Move to Trash."
+                      />
+                    </span>
+                    View full alert
+                    <img src="assets/arrow-up-right.svg" alt="" />
+                  </a>
+                </div>
+                <aside class="install-note">
+                  <strong
+                    >Stop if macOS says the app is damaged, contains malware or
+                    will harm your Mac.</strong
+                  >
+                  Don’t override that warning.
+                </aside>
+              </li>
+              <li>
+                <h3>Find Open Anyway in System Settings</h3>
+                <p>
+                  If you trust the source and are sure the app hasn’t been
+                  altered, go to
+                  <strong>System Settings → Privacy &amp; Security</strong>.
+                  Scroll to <strong>Security</strong> and find UnchartedOS.
+                </p>
+                <p>
+                  Click <strong>Open Anyway</strong>. If the button says
+                  <strong>Open</strong>, click it and then choose
+                  <strong>Open Anyway</strong>. Confirm and authenticate if
+                  prompted. The option appears for about an hour after a blocked
+                  launch.
+                </p>
+                <a
+                  class="install-shot settings-shot"
+                  href="assets/open-anyway.png"
+                  target="_blank"
+                  rel="noopener"
+                >
+                  <span class="shot-frame">
+                    <img
+                      src="assets/open-anyway.png"
+                      loading="lazy"
+                      width="1430"
+                      height="1226"
+                      alt="Privacy &amp; Security settings with Open Anyway highlighted to the right of the blocked app’s name."
+                    />
+                  </span>
+                  View full Privacy &amp; Security window
+                  <img src="assets/arrow-up-right.svg" alt="" />
+                </a>
+              </li>
+            </ol>
+          </div>
+        </div>
+      </section>
+      <section
+        class="wrap guide instructions"
+        id="how-to-use"
+        aria-labelledby="guide-title"
+      >
+        <div>
+          <h2 id="guide-title">How to use <em>the player.</em></h2>
+          <a class="install-link" href="#how-to-install">
+            Installation guide <img src="assets/arrow-up.svg" alt="" />
+          </a>
         </div>
         <ol>
           <li>
-            <h3>Install the app</h3>
+            <h3>Set up the mini player</h3>
             <p>
-              Open the downloaded DMG, drag UnchartedOS into Applications, then
-              launch it from there. Look for its icon in the menu bar.
+              Click the UnchartedOS menu bar icon and open Settings → General.
+              Choose where the mini player appears and whether it launches at
+              login.
             </p>
           </li>
           <li>
@@ -234,13 +356,15 @@
             </p>
           </details>
           <details>
-            <summary>What if macOS blocks the first launch?</summary>
+            <summary>What if I can’t find Open Anyway?</summary>
             <p>
-              UnchartedOS is ad hoc signed and hasn’t been notarized by Apple.
-              If you trust the source, review the prompt in System Settings →
-              Privacy &amp; Security after trying to open the app. See
-              <a href="https://support.apple.com/en-us/102445"
-                >Apple’s guidance</a
+              The option appears for about an hour after a blocked launch. If
+              it’s been longer, try opening UnchartedOS from Applications again
+              and follow the <a href="#how-to-install">installation guide</a>. A
+              managed Mac may require help from your administrator.
+              <a
+                href="https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/26/mac/26"
+                >See Apple’s first-launch instructions</a
               >.
             </p>
           </details>

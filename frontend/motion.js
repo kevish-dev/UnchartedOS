@@ -39,7 +39,7 @@ const motion = (() => {
         0.03,
       )
       .from(".intro p, .intro small", { opacity: 0, y: 10 }, 0.19)
-      .from(".intro .download", { scale: 0.94, opacity: 0 }, 0.24)
+      .from(".download-actions", { scale: 0.94, opacity: 0 }, 0.24)
       .from(".player", { y: 35, scale: 0.94, opacity: 0 }, 0.27)
       .from(".modes", { y: 18, opacity: 0 }, 0.39)
       .call(shine, [], 0.42);
